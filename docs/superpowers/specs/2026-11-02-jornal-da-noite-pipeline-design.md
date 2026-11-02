@@ -94,10 +94,11 @@ Reads the episode list and returns the chosen episode's URL, date and duration.
 
 ### 3. hear (`google/gemini-3.7-flash`)
 
-- Converts audio to 16 kHz mono and splits it into 10-minute chunks with 30 seconds of overlap.
+- Converts audio to 16 kHz mono and splits it into 5-minute chunks with 30 seconds of overlap. Tested on real audio, 5-minute chunks agree with each other to within about 4 seconds, while longer clips drifted further.
 - Sends up to 3 chunks at a time and asks for verbatim speech in the original language, with no cleaning or summarising.
 - Each segment has `start_s`, `end_s`, `speaker`, `language`, `text`, and `uncertain` for unclear or non-Portuguese speech that could not be transcribed reliably.
-- Chunk timestamps are converted to episode time, and overlaps are de-duplicated.
+- The model is asked for `MM:SS` timestamps, which are converted to seconds. Asking for raw seconds gave timing errors of 20% or more on real audio.
+- Chunk timestamps are converted to episode time. Overlaps are joined at the longest run of words both chunks heard, because chunk clocks can disagree by seconds and a cut by time alone could lose a sentence. Time is the fallback when no shared run exists.
 - Speaker labels are only consistent within a chunk. `storify` resolves them across the episode.
 - **Quality checks:** a chunk is rejected if it fails schema validation, has timestamps outside its range, repeats itself, or has an implausible words-per-minute rate. Rejected chunks retry up to 3 times, then fall back to `google/gemini-3.5-flash`.
 - A chunk that still fails is recorded as a `gap` with its time range, and the final JSON reports it.

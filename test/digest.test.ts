@@ -9,6 +9,7 @@ import { EpisodeDigest, type EpisodeOutput, type Story } from "../src/schema.js"
 import {
   buildDigestStory,
   digestEpisode,
+  Draft,
   type DigestDraft,
   quoteIsVerbatim,
   validateDraft,
@@ -89,6 +90,16 @@ test("a quote credited to the wrong person is removed", () => {
 test("people who are not in the story are removed", () => {
   const made = { ...draft, who: [...draft.who, { name: "Pessoa Inventada", role: "", said: "" }] };
   expect(buildDigestStory(story, made).who.map((w) => w.name)).toEqual(["Ana Silva"]);
+});
+
+test("a person the model gave no role takes it from the story", () => {
+  const parsed = Draft.parse({ ...draft, who: [{ name: "Ana Silva" }] });
+  expect(buildDigestStory(story, parsed).who[0]).toEqual({ name: "Ana Silva", role: "Directora", said: "" });
+});
+
+test("details the model leaves out don't fail the story", () => {
+  const parsed = Draft.parse({ in_brief: draft.in_brief, key_points: draft.key_points });
+  expect(parsed).toMatchObject({ who: [], where: [], numbers: [], quote: null, why_it_matters: null, what_next: null });
 });
 
 test("sources and web facts come from the story, not the model", () => {

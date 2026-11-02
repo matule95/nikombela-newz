@@ -11,15 +11,18 @@ const MAX_KEY_POINTS = 5;
 const MAX_POINT_WORDS = 30;
 const MAX_BRIEF_WORDS = 40;
 
-const Draft = z.object({
+// A missing detail shouldn't cost a story, so only the two fields it can't do without are required.
+export const Draft = z.object({
   in_brief: z.string(),
   key_points: z.array(z.string()),
-  who: z.array(z.object({ name: z.string(), role: z.string(), said: z.string() })),
-  where: z.array(z.string()),
-  numbers: z.array(z.string()),
-  quote: z.object({ speaker: z.string(), text: z.string() }).nullable(),
-  why_it_matters: z.string().nullable(),
-  what_next: z.string().nullable(),
+  who: z
+    .array(z.object({ name: z.string(), role: z.string().default(""), said: z.string().default("") }))
+    .default([]),
+  where: z.array(z.string()).default([]),
+  numbers: z.array(z.string()).default([]),
+  quote: z.object({ speaker: z.string(), text: z.string() }).nullish().default(null),
+  why_it_matters: z.string().nullish().default(null),
+  what_next: z.string().nullish().default(null),
 });
 export type DigestDraft = z.infer<typeof Draft>;
 
@@ -51,7 +54,10 @@ export function buildDigestStory(story: Story, draft: DigestDraft): DigestStory 
     headline: story.headline,
     in_brief: draft.in_brief,
     key_points: draft.key_points,
-    who: draft.who.filter((person) => story.speakers.some((s) => s.name === person.name)),
+    who: draft.who.flatMap((person) => {
+      const known = story.speakers.find((s) => s.name === person.name);
+      return known ? [{ ...person, role: person.role || known.role }] : [];
+    }),
     where: draft.where,
     numbers: draft.numbers,
     quote: quote && quoteIsVerbatim(quote.text, spokenBy(quote.speaker)) ? quote : null,
@@ -80,7 +86,7 @@ Use only what is in the material you are given. Keep every important name, place
 Return only JSON with these fields:
 - in_brief: the story in one sentence of at most 25 words.
 - key_points: 1 to ${MAX_KEY_POINTS} points of at most 20 words each, most important first. Each must add new information.
-- who: people who matter in the story. Use names exactly as listed under People. "said" is one short sentence on their position, in your own words.
+- who: people who matter in the story, each with name, role and said. Use names and roles exactly as listed under People. "said" is one short sentence on their position, in your own words.
 - where: places involved.
 - numbers: figures, amounts and dates, each with what it measures.
 - quote: the single most telling quote, or null. Copy text exactly as spoken, in the language it was spoken, from one speaker's lines in the transcript, and give that speaker's name. Never translate or tidy a quote.

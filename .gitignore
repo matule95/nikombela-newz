@@ -1,0 +1,7 @@
+.env
+.auth/
+work/
+output/
+node_modules/
+.superpowers/
+*.log

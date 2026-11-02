@@ -87,6 +87,7 @@ beforeEach(async () => {
       },
     ]),
     digest: track("digest", digestResult),
+    context: vi.fn(async (_d, _id, input) => input),
     cleanupMedia: track("cleanup", undefined),
     log: () => {},
   };

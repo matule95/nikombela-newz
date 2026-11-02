@@ -57,6 +57,7 @@ beforeEach(async () => {
       stories: [],
       run: { model: "m", cost_usd: 0, context_cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
     }),
+    context: vi.fn(async (_d, _id, input) => input),
     cleanupMedia: track("cleanup", undefined),
     log: () => {},
   };

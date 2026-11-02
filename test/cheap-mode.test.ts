@@ -108,6 +108,7 @@ test("each paid step reports the running cost", async () => {
       stories: [],
       run: { model: "m", cost_usd: 0, context_cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
     })),
+    context: async (_d, _id, input) => input,
     cleanupMedia: async () => {},
     log: (line) => void lines.push(line),
   };

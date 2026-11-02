@@ -11,7 +11,8 @@ import { type Config, loadConfig } from "./config.js";
 import type { Selection } from "./dates.js";
 import { checkTools } from "./ffmpeg.js";
 import { AccountLimitError, CostLedger, OpenRouter } from "./openrouter.js";
-import { EpisodeOutput, Story } from "./schema.js";
+import { EpisodeDigest, EpisodeOutput, Story } from "./schema.js";
+import { contextEpisode } from "./steps/context.js";
 import { digestEpisode } from "./steps/digest.js";
 import { downloadEpisode } from "./steps/download.js";
 import { findEpisode } from "./steps/find.js";
@@ -26,6 +27,8 @@ const SITE_HOST = "www.stvplay.co.mz";
 const KEPT_ON_FORCE = "video.mp4";
 const STORIFY_INPUT = "storify-input";
 const DIGEST_DIR = "digest";
+const CONTEXT_DIR = "context";
+const DIGEST_SUFFIX = "-digest.json";
 const STORY_DEPENDENT = ["research", "summary", DIGEST_DIR];
 const BuiltStories = z.array(Story.omit({ research: true, summary: true, summary_basis: true }));
 
@@ -34,6 +37,8 @@ export interface Options {
   url?: string;
   force: boolean;
   digestOnly?: boolean;
+  contextOnly?: boolean;
+  rebuild?: boolean;
   root?: string;
 }
 
@@ -45,12 +50,17 @@ export function parseArgs(argv: string[]): Options {
       url: { type: "string" },
       force: { type: "boolean", default: false },
       "digest-only": { type: "boolean", default: false },
+      "context-only": { type: "boolean", default: false },
+      rebuild: { type: "boolean", default: false },
       root: { type: "string" },
     },
   });
-  const { date, url, force, "digest-only": digestOnly, root } = values;
+  const { date, url, force, "digest-only": digestOnly, "context-only": contextOnly, rebuild, root } = values;
   if (date && url) throw new Error("Use either --date or --url, not both.");
   if (digestOnly && !date) throw new Error("A digest needs --date, such as --date 2026-10-31.");
+  if (rebuild && date) throw new Error("Use either --date or --rebuild, not both.");
+  if (contextOnly && !date && !rebuild) throw new Error("A context run needs --date or --rebuild.");
+  if (rebuild && !contextOnly) throw new Error("--rebuild only works with `npm run context`.");
   if (date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("--date must look like YYYY-MM-DD.");
     const parsed = new Date(`${date}T00:00:00Z`);
@@ -63,6 +73,8 @@ export function parseArgs(argv: string[]): Options {
     ...(date ? { date } : {}),
     ...(url ? { url } : {}),
     ...(digestOnly ? { digestOnly } : {}),
+    ...(contextOnly ? { contextOnly } : {}),
+    ...(rebuild ? { rebuild } : {}),
     ...(root ? { root } : {}),
     force: force ?? false,
   };
@@ -79,6 +91,7 @@ export interface RunDeps {
   research: typeof researchStories;
   summarise: typeof summariseStories;
   digest: typeof digestEpisode;
+  context: typeof contextEpisode;
   cleanupMedia: (workDir: string) => Promise<void>;
   log: (line: string) => void;
 }
@@ -94,6 +107,7 @@ const realDeps: RunDeps = {
   research: researchStories,
   summarise: summariseStories,
   digest: digestEpisode,
+  context: contextEpisode,
   cleanupMedia,
   log: console.log,
 };
@@ -136,15 +150,64 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     const ledger = await CostLedger.load(checkpoint);
     const or = new OpenRouter(config.openrouterApiKey, ledger);
     const digest = await deps.digest({ or, config, checkpoint, costUsd: () => ledger.total }, output);
-    const path = join(root, "output", `${id}-digest.json`);
+    const path = join(root, "output", `${id}${DIGEST_SUFFIX}`);
     await writeOutput(path, digest);
     return path;
   };
+
+  const digestFor = (id: string) => join(root, "output", `${id}${DIGEST_SUFFIX}`);
+  const dbPath = join(root, "data", "news.db");
+
+  // The digest file is only replaced once the step has fully succeeded.
+  const applyContext = async (id: string): Promise<void> => {
+    const dir = join(workFor(id), CONTEXT_DIR);
+    await rm(dir, { recursive: true, force: true });
+    const ledger = await CostLedger.load(new Checkpoint(dir));
+    const or = new OpenRouter(config.openrouterApiKey, ledger);
+    const digest = EpisodeDigest.parse(JSON.parse(await readFile(digestFor(id), "utf8")));
+    const updated = await deps.context(
+      { or, config, dbPath, costUsd: () => ledger.total, log: deps.log },
+      id,
+      digest,
+    );
+    await writeOutput(digestFor(id), updated);
+    const linked = updated.stories.filter((s) => s.timeline.length > 0 || s.related.length > 0).length;
+    deps.log(`Context: ${linked} of ${updated.stories.length} stories linked, $${ledger.total.toFixed(2)}`);
+  };
+
+  const tryContext = (id: string): Promise<void> =>
+    applyContext(id).catch((error: unknown) => {
+      deps.log(`Context skipped: ${error instanceof Error ? error.message : String(error)}`);
+    });
+
+  if (opts.rebuild) {
+    await Promise.all(["", "-wal", "-shm"].map((end) => rm(`${dbPath}${end}`, { force: true })));
+    const ids = (await readdir(join(root, "output")))
+      .filter((name) => name.endsWith(DIGEST_SUFFIX))
+      .map((name) => name.slice(0, -DIGEST_SUFFIX.length))
+      .sort();
+    for (const id of ids) {
+      deps.log(`[${id}]`);
+      await applyContext(id).catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`Context failed for ${id}: ${reason}`);
+      });
+    }
+    return dbPath;
+  }
+
+  if (opts.contextOnly) {
+    const id = opts.date!;
+    if (!existsSync(digestFor(id))) throw new Error(`No digest for ${id}. Run \`npm run news\` for it first.`);
+    await tryContext(id);
+    return digestFor(id);
+  }
 
   if (opts.digestOnly) {
     const path = outputFor(opts.date!);
     if (!existsSync(path)) throw new Error(`No output for ${opts.date}. Run \`npm run news\` for it first.`);
     const digestPath = await writeDigest(opts.date!, EpisodeOutput.parse(JSON.parse(await readFile(path, "utf8"))));
+    await tryContext(opts.date!);
     deps.log(`Done: ${digestPath}`);
     return digestPath;
   }
@@ -230,6 +293,8 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     return built;
   });
   const digestPath = await step("digest", () => writeDigest(id, output));
+  deps.log("[context]");
+  await tryContext(id);
 
   deps.log(`Digest: ${digestPath}`);
   deps.log(`Done: ${outputPath} (${summarised.length} stories, $${ledger.total.toFixed(2)})`);

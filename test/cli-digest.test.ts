@@ -39,6 +39,7 @@ beforeEach(async () => {
     research: notCalled(),
     summarise: notCalled(),
     digest: vi.fn(async () => digestResult),
+    context: vi.fn(async (_d, _id, input) => input),
     cleanupMedia: notCalled(),
     log: () => {},
   };

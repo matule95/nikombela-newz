@@ -3,17 +3,31 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, expect, test, vi } from "vitest";
+import { Checkpoint } from "../src/checkpoint.js";
 import { parseArgs, type RunDeps, run } from "../src/cli.js";
 import { loadConfig } from "../src/config.js";
 import type { Selection } from "../src/dates.js";
 import { extractFrames, selectCaptionChanges } from "../src/ffmpeg.js";
+import type { OpenRouter } from "../src/openrouter.js";
+import { see } from "../src/steps/see.js";
 
-test("frames are all kept by default", () => {
-  expect(loadConfig({ OPENROUTER_API_KEY: "x" }).frameFilter).toBe("all");
+test("the caption band filter is the default", () => {
+  expect(loadConfig({ OPENROUTER_API_KEY: "x" }).frameFilter).toBe("caption-band");
 });
 
-test("FRAME_FILTER selects the caption band filter", () => {
-  expect(loadConfig({ OPENROUTER_API_KEY: "x", FRAME_FILTER: "caption-band" }).frameFilter).toBe("caption-band");
+test("FRAME_FILTER can keep all frames", () => {
+  expect(loadConfig({ OPENROUTER_API_KEY: "x", FRAME_FILTER: "all" }).frameFilter).toBe("all");
+});
+
+test("batches saved by the other filter are not reused for different frames", async () => {
+  const checkpoint = new Checkpoint(await mkdtemp(join(tmpdir(), "filter-")));
+  await checkpoint.write("see/0000", { events: [{ t: 8000, kind: "headline", text: "antigo" }] });
+  const chatJson = vi.fn(async () => ({ events: [{ t: 0, kind: "headline", text: "novo" }] }));
+  const or = { chatJson } as unknown as OpenRouter;
+  const config = loadConfig({ OPENROUTER_API_KEY: "x" });
+  const loadFrames = async () => [{ t: 0, path: join(dir, "band.mp4") }];
+  const { events } = await see({ or, config, checkpoint, loadFrames }, "v.mp4");
+  expect(events.map((e) => e.text)).toEqual(["novo"]);
 });
 
 test("an unknown FRAME_FILTER is rejected", () => {

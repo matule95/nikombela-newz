@@ -11,7 +11,7 @@ test("applies spec defaults", () => {
   expect(c.models.digest).toBe("anthropic/claude-sonnet-5.5");
   expect(c.models.hear).toBe("google/gemini-3.7-flash");
   expect(c.models.hearFallback).toBe("google/gemini-3.5-flash");
-  expect(c.models.see).toBe("google/gemini-3.7-flash");
+  expect(c.models.see).toBe("google/gemini-3.5-flash-lite");
   expect(c.models.storify).toBe("anthropic/claude-sonnet-5.5");
   expect(c.models.research).toBe("perplexity/sonar");
   expect(c.models.summarise).toBe("anthropic/claude-sonnet-5.5");

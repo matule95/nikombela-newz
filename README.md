@@ -13,7 +13,7 @@ Everything generated is in Portuguese. Transcripts and quotes stay in the langua
 | find | Picks the episode, working around hand-typed titles | Playwright with Edge |
 | download | Saves the video once, after checking it has no DRM | ffmpeg |
 | hear | Transcribes overlapping 2-minute chunks and joins them word by word | `google/gemini-3.7-flash` |
-| see | Reads names, roles, headlines and tickers from frames | `google/gemini-3.7-flash` |
+| see | Reads names, roles, headlines and tickers from the frames where the caption area changed | `google/gemini-3.5-flash-lite` |
 | storify | Names the speakers and splits the show into stories | `anthropic/claude-sonnet-5.5` |
 | research | Searches the web for each story | `perplexity/sonar` |
 | summarise | Summarises each story and keeps only sources about it | `anthropic/claude-sonnet-5.5` |
@@ -91,13 +91,16 @@ Set these in `.env`:
 | `SUMMARY_LANGUAGE` | `Portuguese, as written in Mozambique` |
 | `MODEL_HEAR` | `google/gemini-3.7-flash` |
 | `MODEL_HEAR_FALLBACK` | `google/gemini-3.5-flash` |
-| `MODEL_SEE` | `google/gemini-3.7-flash` |
+| `FRAME_FILTER` | `caption-band` (or `all` to send every frame) |
+| `MODEL_SEE` | `google/gemini-3.5-flash-lite` |
 | `MODEL_STORIFY` | `anthropic/claude-sonnet-5.5` |
 | `MODEL_RESEARCH` | `perplexity/sonar` |
 | `MODEL_SUMMARISE` | `anthropic/claude-sonnet-5.5` |
 | `MODEL_DIGEST` | `anthropic/claude-sonnet-5.5` |
 
-The pipeline has no spending limit of its own. Your OpenRouter key's limit still applies.
+To keep a run apart from the normal output, for example to try other settings, add `--root experiments/test`.
+
+The pipeline has no spending limit of its own. Your OpenRouter key's limit and account balance still apply. A one-hour episode costs about $1.15.
 
 ## Development
 

@@ -75,7 +75,8 @@ export async function see(
   const gaps: Gap[] = [];
 
   const results = await mapLimit(batchFrames(await loadFrames()), CONCURRENCY, async (batch, index) => {
-    const name = `see/${String(index).padStart(4, "0")}`;
+    // Each filter puts different frames in a batch, so their saved batches can't be mixed.
+    const name = `see/${captionBand ? "band-" : ""}${String(index).padStart(4, "0")}`;
     if (await deps.checkpoint.has(name)) {
       return (await deps.checkpoint.read(name, BatchEvents)).events;
     }

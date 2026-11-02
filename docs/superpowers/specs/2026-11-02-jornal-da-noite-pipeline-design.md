@@ -103,9 +103,9 @@ Reads the episode list and returns the chosen episode's URL, date and duration.
 - **Quality checks:** a chunk is rejected if it fails schema validation, has timestamps outside its range, repeats itself, or has an implausible words-per-minute rate. Rejected chunks are tried up to 4 times, then fall back to `google/gemini-3.5-flash`.
 - A chunk that still fails is recorded as a `gap` with its time range, and the final JSON reports it.
 
-### 4. see (`google/gemini-3.7-flash`)
+### 4. see (`google/gemini-3.5-flash-lite`)
 
-- Extracts one frame every 4 seconds at 1280 pixels wide, and drops near-duplicates with ffmpeg's `mpdecimate` filter.
+- Extracts one frame every 4 seconds at 1280 pixels wide, then keeps a frame only when the caption area changed, plus one every 20 seconds as a safety net. Footage moves constantly but captions rarely change, so this keeps about a third of the frames. `FRAME_FILTER=all` sends every frame instead. Some short full-screen graphics can be missed.
 - Sends batches of 40 frames, labelled with their timestamps, up to 3 batches at a time.
 - Returns events with `t`, `kind` (`caption`, `headline`, `ticker`, `location`, `other`), `text`, and for captions `name` and `role`.
 - Failure in this step does not lose speech. Failed batches are recorded as gaps and the run continues.
@@ -234,7 +234,7 @@ test/
 - Fatal errors print which step failed and what to do. A failed run leaves `work/<date>/` in place, media included, so it can resume.
 - After a run with no gaps, media files in `work/<date>/` are deleted. Step JSON stays. A run that finishes with gaps keeps its video and says so, and running the same command again retries them. If retried text changes the transcript or screen text, stories, research and summaries are rebuilt, so recovered speech is never left out.
 
-A real 42-minute episode cost $1.18 and took about 8 minutes, not counting a 7-minute download. That is about $1.70 per hour of programme, so a 90-minute episode should cost about $2.60, and daily runs about $50 to $60 per month at recent episode lengths. Reading frames is the largest single cost.
+A one-hour episode (1 Nov 2026) cost $1.14 with these settings, so a 90-minute episode should cost about $1.70, and daily runs about $37 per month at recent episode lengths. Sending every frame to `google/gemini-3.7-flash` cost $2.25 for the same episode, with no better captions or writing. Using Haiku for summaries and digests cost $0.72, but its digest padded `what_next` with non-events.
 
 ## Testing
 

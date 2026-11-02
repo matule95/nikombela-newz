@@ -1,7 +1,7 @@
 # Jornal da Noite News Pipeline: Design
 
 **Date:** 2026-11-02
-**Status:** Design approved in chat; awaiting review of this spec
+**Status:** Implemented. The 42-minute episode was run and checked. The 90-minute run and a full real run after the final review fixes are still outstanding.
 
 ## Goal
 
@@ -241,6 +241,8 @@ A real 42-minute episode cost $1.18 and took about 8 minutes, not counting a 7-m
 - cost tracking and checkpoint resume, with OpenRouter mocked
 
 **Real run:** the 31 Oct 2026 episode (41:45, the shortest recent episode), then one 90-minute episode to test the upper end.
+
+**Not yet done:** the 90-minute run stopped at frame reading because the OpenRouter account ran out of credit. To finish it, add credit and run `npm run news -- --date 2026-10-28`. Saved progress is in `work/2026-10-28/`. The final review fixes passed the tests and a real download, but no full real run has happened since.
 
 **Accuracy check before calling it done:**
 

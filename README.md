@@ -96,3 +96,7 @@ npm test
 ```bash
 npm run typecheck
 ```
+
+## Status
+
+A 42-minute episode was run end to end and checked against the video. A 90-minute episode has not finished yet, because the OpenRouter account ran out of credit, so very long episodes are unproven.

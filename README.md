@@ -114,4 +114,4 @@ npm run typecheck
 
 ## Status
 
-A 42-minute episode was run end to end and checked against the video. A 90-minute episode has not finished yet, because the OpenRouter account ran out of credit, so very long episodes are unproven.
+Episodes of 42, 60 and 92 minutes have been run end to end. A long studio analysis currently counts as one story, so its digest entry is short for its length.

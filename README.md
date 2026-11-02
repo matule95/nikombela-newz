@@ -1,6 +1,8 @@
 # Nikombela Newz
 
-Turns an episode of STV's *Jornal da Noite* into a JSON file with a verbatim transcript, on-screen information, web sources and a summary for every story.
+Turns an episode of STV's *Jornal da Noite* into two JSON files: a full record with a verbatim transcript, on-screen information, web sources and a summary for every story, and a short digest that is quick to read.
+
+Everything generated is in Portuguese. Transcripts and quotes stay in the language each speaker used.
 
 **Private use only.** STV Play's terms restrict copying and storing programmes, and forbid commercial or public use. Keep the output to yourself. The pipeline does not get around DRM or any other protection, and it stops if an episode is DRM-protected.
 
@@ -15,8 +17,9 @@ Turns an episode of STV's *Jornal da Noite* into a JSON file with a verbatim tra
 | storify | Names the speakers and splits the show into stories | `anthropic/claude-sonnet-5.5` |
 | research | Searches the web for each story | `perplexity/sonar` |
 | summarise | Summarises each story and keeps only sources about it | `anthropic/claude-sonnet-5.5` |
+| digest | Writes the short version of each story | `anthropic/claude-sonnet-5.5` |
 
-Claude never rewrites the transcript. Code assigns the original text to stories, so it stays verbatim.
+Claude never rewrites the transcript. Code assigns the original text to stories, so it stays verbatim. In the digest, code checks each quote word for word against what that speaker said, and removes it if it doesn't match.
 
 ## Setup
 
@@ -60,7 +63,15 @@ Run an episode again from scratch:
 npm run news -- --date 2026-10-31 --force
 ```
 
-The result is written to `output/<date>.json`. Each file ends with what it cost and which models were used, and `quality` lists any audio or visual gaps.
+Build a digest for an episode you've already run, with no video or re-download:
+
+```bash
+npm run digest -- --date 2026-10-31
+```
+
+The full record is written to `output/<date>.json`, and the digest to `output/<date>-digest.json`. Each file shows what it cost and which models were used. In the full record, `quality` lists any audio or visual gaps.
+
+Each digest story has `in_brief`, up to 5 `key_points`, `who`, `where`, `numbers`, a verbatim `quote`, `why_it_matters`, `what_next`, `extra_from_web`, `disputed` and `sources`. Ads and programme segments are left out.
 
 If a run fails, run the same command again, using `--date` if a newer episode has come out. Finished work is saved in `work/<date>/`, so it continues without paying twice.
 
@@ -77,13 +88,14 @@ Set these in `.env`:
 | Variable | Default |
 |---|---|
 | `OPENROUTER_API_KEY` | required |
-| `SUMMARY_LANGUAGE` | `English` |
+| `SUMMARY_LANGUAGE` | `Portuguese, as written in Mozambique` |
 | `MODEL_HEAR` | `google/gemini-3.7-flash` |
 | `MODEL_HEAR_FALLBACK` | `google/gemini-3.5-flash` |
 | `MODEL_SEE` | `google/gemini-3.7-flash` |
 | `MODEL_STORIFY` | `anthropic/claude-sonnet-5.5` |
 | `MODEL_RESEARCH` | `perplexity/sonar` |
 | `MODEL_SUMMARISE` | `anthropic/claude-sonnet-5.5` |
+| `MODEL_DIGEST` | `anthropic/claude-sonnet-5.5` |
 
 The pipeline has no spending limit of its own. Your OpenRouter key's limit still applies.
 

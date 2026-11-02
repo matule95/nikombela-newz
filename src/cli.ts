@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
@@ -11,7 +11,8 @@ import { type Config, loadConfig } from "./config.js";
 import type { Selection } from "./dates.js";
 import { checkTools } from "./ffmpeg.js";
 import { AccountLimitError, CostLedger, OpenRouter } from "./openrouter.js";
-import { Story } from "./schema.js";
+import { EpisodeOutput, Story } from "./schema.js";
+import { digestEpisode } from "./steps/digest.js";
 import { downloadEpisode } from "./steps/download.js";
 import { findEpisode } from "./steps/find.js";
 import { hear } from "./steps/hear.js";
@@ -24,13 +25,15 @@ import { summariseStories } from "./steps/summarise.js";
 const SITE_HOST = "www.stvplay.co.mz";
 const KEPT_ON_FORCE = "video.mp4";
 const STORIFY_INPUT = "storify-input";
-const STORY_DEPENDENT = ["research", "summary"];
+const DIGEST_DIR = "digest";
+const STORY_DEPENDENT = ["research", "summary", DIGEST_DIR];
 const BuiltStories = z.array(Story.omit({ research: true, summary: true, summary_basis: true }));
 
 export interface Options {
   date?: string;
   url?: string;
   force: boolean;
+  digestOnly?: boolean;
 }
 
 export function parseArgs(argv: string[]): Options {
@@ -40,10 +43,12 @@ export function parseArgs(argv: string[]): Options {
       date: { type: "string" },
       url: { type: "string" },
       force: { type: "boolean", default: false },
+      "digest-only": { type: "boolean", default: false },
     },
   });
-  const { date, url, force } = values;
+  const { date, url, force, "digest-only": digestOnly } = values;
   if (date && url) throw new Error("Use either --date or --url, not both.");
+  if (digestOnly && !date) throw new Error("A digest needs --date, such as --date 2026-10-31.");
   if (date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("--date must look like YYYY-MM-DD.");
     const parsed = new Date(`${date}T00:00:00Z`);
@@ -52,7 +57,12 @@ export function parseArgs(argv: string[]): Options {
     }
   }
   if (url && URL.parse(url)?.host !== SITE_HOST) throw new Error(`--url must be a ${SITE_HOST} address.`);
-  return { ...(date ? { date } : {}), ...(url ? { url } : {}), force: force ?? false };
+  return {
+    ...(date ? { date } : {}),
+    ...(url ? { url } : {}),
+    ...(digestOnly ? { digestOnly } : {}),
+    force: force ?? false,
+  };
 }
 
 export interface RunDeps {
@@ -65,6 +75,7 @@ export interface RunDeps {
   storify: typeof storify;
   research: typeof researchStories;
   summarise: typeof summariseStories;
+  digest: typeof digestEpisode;
   cleanupMedia: (workDir: string) => Promise<void>;
   log: (line: string) => void;
 }
@@ -79,6 +90,7 @@ const realDeps: RunDeps = {
   storify,
   research: researchStories,
   summarise: summariseStories,
+  digest: digestEpisode,
   cleanupMedia,
   log: console.log,
 };
@@ -111,10 +123,31 @@ async function clearProgress(workDir: string): Promise<void> {
 export async function run(opts: Options & { root?: string }, deps: RunDeps = realDeps): Promise<string> {
   const root = opts.root ?? ".";
   const config = deps.loadConfig();
-  await deps.checkTools();
 
   const outputFor = (id: string) => join(root, "output", `${id}.json`);
   const workFor = (id: string) => join(root, "work", id);
+
+  const writeDigest = async (id: string, output: EpisodeOutput): Promise<string> => {
+    // Its own folder, so the digest reports its own cost and can be built from a past output.
+    const checkpoint = new Checkpoint(join(workFor(id), DIGEST_DIR));
+    const ledger = await CostLedger.load(checkpoint);
+    const or = new OpenRouter(config.openrouterApiKey, ledger);
+    const digest = await deps.digest({ or, config, checkpoint, costUsd: () => ledger.total }, output);
+    const path = join(root, "output", `${id}-digest.json`);
+    await writeOutput(path, digest);
+    return path;
+  };
+
+  if (opts.digestOnly) {
+    const path = outputFor(opts.date!);
+    if (!existsSync(path)) throw new Error(`No output for ${opts.date}. Run \`npm run news\` for it first.`);
+    const digestPath = await writeDigest(opts.date!, EpisodeOutput.parse(JSON.parse(await readFile(path, "utf8"))));
+    deps.log(`Done: ${digestPath}`);
+    return digestPath;
+  }
+
+  await deps.checkTools();
+
   // Media only outlives a finished run when it had gaps, so that a rerun can retry them.
   const finished = (id: string) =>
     !opts.force && existsSync(outputFor(id)) && !existsSync(join(workFor(id), KEPT_ON_FORCE));
@@ -173,21 +206,23 @@ export async function run(opts: Options & { root?: string }, deps: RunDeps = rea
   const research = await step("research", () => deps.research(shared, stories, selection.date));
   const summarised = await step("summarise", () => deps.summarise(shared, stories, research));
 
-  await step("output", () =>
-    writeOutput(
-      outputPath,
-      buildOutput({
-        selection,
-        durationS,
-        stories: summarised,
-        audioGaps: heard.gaps,
-        visualGaps: seen.gaps,
-        models: config.models,
-        costUsd: ledger.total,
-        generatedAt: new Date().toISOString(),
-      }),
-    ),
-  );
+  const output = await step("output", async () => {
+    const built = buildOutput({
+      selection,
+      durationS,
+      stories: summarised,
+      audioGaps: heard.gaps,
+      visualGaps: seen.gaps,
+      models: config.models,
+      costUsd: ledger.total,
+      generatedAt: new Date().toISOString(),
+    });
+    await writeOutput(outputPath, built);
+    return built;
+  });
+  const digestPath = await step("digest", () => writeDigest(id, output));
+
+  deps.log(`Digest: ${digestPath}`);
   deps.log(`Done: ${outputPath} (${summarised.length} stories, $${ledger.total.toFixed(2)})`);
   if (heard.gaps.length > 0 || seen.gaps.length > 0) {
     deps.log(

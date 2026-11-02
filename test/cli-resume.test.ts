@@ -52,6 +52,11 @@ beforeEach(async () => {
         summary_basis: "broadcast_only" as const,
       },
     ]),
+    digest: track("digest", {
+      episode: { date: "2026-10-31", title: "31 Out 2026", url: URL_OK },
+      stories: [],
+      run: { model: "m", cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
+    }),
     cleanupMedia: track("cleanup", undefined),
     log: () => {},
   };
@@ -82,6 +87,28 @@ test("a resumed run re-splits stories when the screen text changed", async () =>
 
 test("a resumed run clears research and summaries from the old stories", async () => {
   const stale = join(root, "work", "2026-10-31", "research");
+  deps.research = vi.fn(async () => {
+    await mkdir(stale, { recursive: true });
+    await writeFile(join(stale, "0001.json"), "{}");
+    throw new Error("nope");
+  });
+  await run({ force: false, root }, deps).catch(() => {});
+
+  deps.hear = vi.fn(async () => ({ segments: [{ ...seg, text: "novo" }], gaps: [] }));
+  deps.research = vi.fn(async () => new Map());
+  await run({ force: false, root }, deps);
+  expect(existsSync(join(stale, "0001.json"))).toBe(false);
+});
+
+test("a digest failure keeps the main output and the media for a rerun", async () => {
+  deps.digest = fails();
+  await run({ force: false, root }, deps).catch(() => {});
+  expect(existsSync(join(root, "output", "2026-10-31.json"))).toBe(true);
+  expect(deps.cleanupMedia).not.toHaveBeenCalled();
+});
+
+test("a resumed run clears digests of the old stories", async () => {
+  const stale = join(root, "work", "2026-10-31", "digest");
   deps.research = vi.fn(async () => {
     await mkdir(stale, { recursive: true });
     await writeFile(join(stale, "0001.json"), "{}");

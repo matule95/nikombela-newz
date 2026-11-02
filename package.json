@@ -9,6 +9,7 @@
   "scripts": {
     "login": "tsx src/login.ts",
     "news": "tsx src/cli.ts",
+    "digest": "tsx src/cli.ts --digest-only",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

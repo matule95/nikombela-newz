@@ -52,6 +52,12 @@ const built = {
   speakers: [], on_screen_text: [], transcript: [seg],
 };
 
+const digestResult = {
+  episode: { date: "2026-10-31", title: "31 Out 2026", url: URL_OK },
+  stories: [],
+  run: { model: "m", cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
+};
+
 let root: string;
 let calls: string[];
 let deps: RunDeps;
@@ -80,6 +86,7 @@ beforeEach(async () => {
         summary_basis: "broadcast_only" as const,
       },
     ]),
+    digest: track("digest", digestResult),
     cleanupMedia: track("cleanup", undefined),
     log: () => {},
   };
@@ -88,7 +95,7 @@ beforeEach(async () => {
 test("steps run in spec order", async () => {
   await run({ force: false, root }, deps);
   expect(calls).toEqual([
-    "checkTools", "find", "download", "hear", "see", "storify", "research", "summarise", "cleanup",
+    "checkTools", "find", "download", "hear", "see", "storify", "research", "summarise", "digest", "cleanup",
   ]);
   expect(existsSync(join(root, "output", "2026-10-31.json"))).toBe(true);
 });

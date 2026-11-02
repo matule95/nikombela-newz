@@ -36,7 +36,7 @@ export function buildOutput(input: {
   });
 }
 
-export async function writeOutput(path: string, output: EpisodeOutput): Promise<void> {
+export async function writeOutput(path: string, output: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temp = `${path}.${randomUUID()}.tmp`;
   await writeFile(temp, JSON.stringify(output, null, 2));

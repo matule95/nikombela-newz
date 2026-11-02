@@ -7,7 +7,8 @@ test("requires OPENROUTER_API_KEY", () => {
 
 test("applies spec defaults", () => {
   const c = loadConfig({ OPENROUTER_API_KEY: "x" });
-  expect(c.summaryLanguage).toBe("English");
+  expect(c.summaryLanguage).toBe("Portuguese, as written in Mozambique");
+  expect(c.models.digest).toBe("anthropic/claude-sonnet-5.5");
   expect(c.models.hear).toBe("google/gemini-3.7-flash");
   expect(c.models.hearFallback).toBe("google/gemini-3.5-flash");
   expect(c.models.see).toBe("google/gemini-3.7-flash");

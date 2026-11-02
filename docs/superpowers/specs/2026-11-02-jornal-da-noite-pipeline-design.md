@@ -130,11 +130,19 @@ Receives the time-ordered merged transcript and on-screen events, and returns:
 
 Runs per story. Input is the story transcript, on-screen events and research text, with the research clearly delimited as untrusted data. Output:
 
-- `summary`: what happened, in `SUMMARY_LANGUAGE` (default English)
+- `summary`: what happened, in `SUMMARY_LANGUAGE` (default Portuguese, as written in Mozambique). Transcripts and quotes keep the language each speaker used.
 - `new_facts`: details from the web that were not in the broadcast
 - `conflicts`: places where the web and the broadcast disagree
 
 Search returns everything it looked at, much of it about other events, so Claude also lists `used_sources`: the URLs that report this specific story. Only those reach the output. Every URL must exist in that story's research results; anything else is removed. A story with no used sources gets `summary_basis: "broadcast_only"`, otherwise `"broadcast_and_web"`. Ads and programme segments get no summary.
+
+### 8. digest (`anthropic/claude-sonnet-5.5`)
+
+Runs per summarised story, after the full output is written, so a digest failure never loses the full record. Writes `output/<id>-digest.json`. `npm run digest -- --date <date>` builds one from an existing output, with no video.
+
+Each story has `in_brief` (at most 25 words requested, 40 enforced), 1 to 5 `key_points` (20 requested, 30 enforced), `who`, `where`, `numbers`, `quote`, `why_it_matters`, `what_next`, `extra_from_web`, `disputed`, `sources` and `based_on`.
+
+The model writes the prose. `quote` is checked word for word against what that speaker said and is dropped if it doesn't match. People not in the story are removed. `sources`, `extra_from_web`, `disputed` and `based_on` come from the full record, not the model.
 
 ## Output
 
@@ -195,8 +203,8 @@ Search returns everything it looked at, much of it about other events, so Claude
 | Variable | Default |
 |---|---|
 | `OPENROUTER_API_KEY` | required |
-| `SUMMARY_LANGUAGE` | `English` |
-| `MODEL_HEAR`, `MODEL_SEE`, `MODEL_STORIFY`, `MODEL_RESEARCH`, `MODEL_SUMMARISE` | as named above |
+| `SUMMARY_LANGUAGE` | `Portuguese, as written in Mozambique` |
+| `MODEL_HEAR`, `MODEL_SEE`, `MODEL_STORIFY`, `MODEL_RESEARCH`, `MODEL_SUMMARISE`, `MODEL_DIGEST` | as named above |
 
 ## Project layout
 

@@ -55,7 +55,7 @@ beforeEach(async () => {
     digest: track("digest", {
       episode: { date: "2026-10-31", title: "31 Out 2026", url: URL_OK },
       stories: [],
-      run: { model: "m", cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
+      run: { model: "m", cost_usd: 0, context_cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
     }),
     cleanupMedia: track("cleanup", undefined),
     log: () => {},

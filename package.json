@@ -10,6 +10,7 @@
     "login": "tsx src/login.ts",
     "news": "tsx src/cli.ts",
     "digest": "tsx src/cli.ts --digest-only",
+    "context": "tsx src/cli.ts --context-only",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -73,6 +73,11 @@ export function buildDigestStory(story: Story, draft: DigestDraft): DigestStory 
     based_on: story.summary_basis,
     start_s: story.start_s,
     end_s: story.end_s,
+    status: "novo",
+    context: null,
+    what_changed: null,
+    timeline: [],
+    related: [],
   };
 }
 

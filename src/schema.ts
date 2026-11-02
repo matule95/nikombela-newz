@@ -79,6 +79,9 @@ export const EpisodeOutput = z.object({
 });
 export type EpisodeOutput = z.infer<typeof EpisodeOutput>;
 
+export const StoryRefEntry = z.object({ date: z.string(), headline: z.string(), story_ref: z.string() });
+export type StoryRefEntry = z.infer<typeof StoryRefEntry>;
+
 export const DigestStory = z.object({
   order: z.number().int(),
   category: StoryType,
@@ -97,12 +100,22 @@ export const DigestStory = z.object({
   based_on: z.enum(["broadcast_only", "broadcast_and_web"]).nullable(),
   start_s: z.number(),
   end_s: z.number(),
+  status: z.enum(["novo", "em_desenvolvimento"]).default("novo"),
+  context: z.string().nullable().default(null),
+  what_changed: z.string().nullable().default(null),
+  timeline: z.array(StoryRefEntry).default([]),
+  related: z.array(StoryRefEntry).default([]),
 });
 export type DigestStory = z.infer<typeof DigestStory>;
 
 export const EpisodeDigest = z.object({
   episode: z.object({ date: z.string(), title: z.string(), url: z.string() }),
   stories: z.array(DigestStory),
-  run: z.object({ model: z.string(), cost_usd: z.number(), generated_at: z.string() }),
+  run: z.object({
+    model: z.string(),
+    cost_usd: z.number(),
+    context_cost_usd: z.number().default(0),
+    generated_at: z.string(),
+  }),
 });
 export type EpisodeDigest = z.infer<typeof EpisodeDigest>;

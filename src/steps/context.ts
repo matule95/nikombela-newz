@@ -22,6 +22,7 @@ const Written = z.object({
 interface Linked {
   story: DigestStory;
   record: EpisodeRecord["stories"][number];
+  judged: boolean;
   failed: boolean;
 }
 
@@ -101,17 +102,18 @@ export async function contextEpisode(
         card,
         embedding,
         eventCandidate: null as string | null,
+        eventPeers: [] as string[],
         links: [] as LinkRecord[],
       };
       const plain = { story: unlinked(story), record };
-      if (candidates.length === 0) return { ...plain, failed: false };
+      if (candidates.length === 0) return { ...plain, judged: false, failed: false };
 
       let verdicts;
       try {
         verdicts = await judgeStory(deps, card, candidates);
       } catch (error) {
         if (!(error instanceof ModelResponseError)) throw error;
-        return { ...plain, failed: true };
+        return { ...plain, judged: true, failed: true };
       }
 
       record.links = verdicts.map((raw) => {
@@ -129,20 +131,35 @@ export async function contextEpisode(
       });
       record.eventCandidate = chooseEventCandidate(record.links, pool);
 
+      // A second same-event story joins this event if it has none. If it belongs to another
+      // event, the two aren't merged, so it shows under related instead of being lost.
+      const chosenEvent = candidates.find((c) => c.ref === record.eventCandidate)?.eventId ?? null;
+      const others = record.links
+        .filter((l) => l.finalVerdict === "same_event" && l.candidateRef !== record.eventCandidate)
+        .map((l) => candidates.find((c) => c.ref === l.candidateRef)!);
+      const peers = others.filter((c) => c.eventId === null);
+      record.eventPeers = peers.map((c) => c.ref);
+
       // Only earlier stories count, as a rerun still finds this episode's previous save.
-      const history = record.eventCandidate
-        ? store.eventStories(record.eventCandidate, MAX_TIMELINE).filter((s) => s.date < date)
-        : [];
-      const inEvent = new Set(history.map((s) => s.ref));
-      const related = record.links
-        .filter((l) => l.finalVerdict === "related" && !inEvent.has(l.candidateRef))
-        .map((l) => candidates.find((c) => c.ref === l.candidateRef)!)
+      const history = [
+        ...(record.eventCandidate ? store.eventStories(record.eventCandidate, MAX_TIMELINE) : []),
+        ...peers,
+      ]
+        .filter((s) => s.date < date)
         .sort((a, b) => b.date.localeCompare(a.date));
-      if (history.length === 0 && related.length === 0) return { ...plain, failed: false };
+      const inEvent = new Set(history.map((s) => s.ref));
+      const related = [
+        ...record.links
+          .filter((l) => l.finalVerdict === "related" && !inEvent.has(l.candidateRef))
+          .map((l) => candidates.find((c) => c.ref === l.candidateRef)!),
+        ...others.filter((c) => c.eventId !== null && c.eventId !== chosenEvent && !inEvent.has(c.ref)),
+      ].sort((a, b) => b.date.localeCompare(a.date));
+      if (history.length === 0 && related.length === 0) return { ...plain, judged: true, failed: false };
 
       const written = await write(card, [...history.slice(0, MAX_WRITER_STORIES), ...related].slice(0, MAX_WRITER_STORIES));
       return {
         record,
+        judged: true,
         failed: false,
         story: {
           ...plain.story,
@@ -155,17 +172,28 @@ export async function contextEpisode(
       };
     });
 
-    store.saveEpisode({ episodeId, date, stories: linked.map((l) => l.record) });
-
+    const judged = linked.filter((l) => l.judged).length;
     const failures = linked.filter((l) => l.failed).length;
-    if (failures > 0) deps.log(`Context: ${failures} story could not be checked for links.`);
+    if (failures > 0 && failures === judged) {
+      throw new Error(`Every link check failed, so nothing was saved. Check ${config.models.link}.`);
+    }
 
     const byOrder = new Map(linked.map((l) => [l.story.order, l.story]));
-    return EpisodeDigest.parse({
+    const updated = EpisodeDigest.parse({
       ...digest,
       stories: digest.stories.map((s) => byOrder.get(s.order) ?? unlinked(s)),
       run: { ...digest.run, context_cost_usd: deps.costUsd() },
     });
+
+    const { orphaned } = store.saveEpisode({ episodeId, date, stories: linked.map((l) => l.record) });
+    if (failures > 0) deps.log(`Context: ${failures} of ${judged} stories could not be checked for links.`);
+    if (orphaned.length > 0) {
+      deps.log(
+        `Context: later stories cite ${orphaned.join(", ")}, which changed. ` +
+          "Run `npm run context -- --rebuild` to refresh them.",
+      );
+    }
+    return updated;
   } finally {
     store.close();
   }

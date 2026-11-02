@@ -8,6 +8,14 @@ const MAX_CANDIDATES = 5;
 const MIN_SIMILARITY = 0.45;
 const MIN_EVIDENCE_WORD = 4;
 const MAX_TOKENS = 2_000;
+const CARD_LABELS = /^(Locais|Pessoas): /gm;
+const STOPWORDS = new Set(
+  `para este esta estes estas esse essa esses essas isso isto aquele aquela pelo pela pelos pelas como
+   mais menos muito muita muitos muitas mesmo mesma mesmos mesmas sobre entre ainda todos todas tudo
+   cada outro outra outros outras quando onde porque depois antes agora hoje ontem amanha anos dias
+   seus suas nosso nossa nossos nossas pode podem deve devem foram sera serao estao tinha tinham
+   tambem apenas desde ate contra durante`.split(/\s+/),
+);
 
 const RawVerdict = z.object({
   ref: z.string(),
@@ -69,10 +77,16 @@ export function findCandidates(
     .slice(0, MAX_CANDIDATES);
 }
 
+// Evidence must name something specific, so common words and lone digits don't count.
+function isSpecific(word: string): boolean {
+  if (STOPWORDS.has(word)) return false;
+  return /\d/.test(word) ? word.length >= 2 : word.length >= MIN_EVIDENCE_WORD;
+}
+
 export function evidenceHolds(phrase: string, card: string): boolean {
   const tokens = words(phrase);
-  const meaningful = tokens.some((word) => word.length >= MIN_EVIDENCE_WORD || /\d/.test(word));
-  return meaningful && ` ${words(card).join(" ")} `.includes(` ${tokens.join(" ")} `);
+  const body = words(card.replace(CARD_LABELS, ""));
+  return tokens.some(isSpecific) && ` ${body.join(" ")} `.includes(` ${tokens.join(" ")} `);
 }
 
 export function settleVerdict(raw: RawVerdict, cardToday: string, cardPast: string): Verdict {
@@ -112,5 +126,5 @@ export async function judgeStory(
     maxTokens: MAX_TOKENS,
   });
   const offered = new Set(candidates.map((c) => c.ref));
-  return verdicts.filter((v) => offered.has(v.ref));
+  return verdicts.filter((v) => offered.delete(v.ref));
 }

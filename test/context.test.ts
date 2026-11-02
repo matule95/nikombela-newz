@@ -188,12 +188,16 @@ test("a writer failure keeps timeline and empty text", async () => {
 
 test("a judge failure leaves that story without links and is logged", async () => {
   await seed();
-  const judge = () => {
-    throw new ModelResponseError("bad");
+  const judge = (req: { messages: { content: string }[] }) => {
+    if (req.messages.at(-1)!.content.includes("Governo reage")) throw new ModelResponseError("bad");
+    return { verdicts: [] };
   };
-  const [today] = (await run(fakeOr({ judge }), "2026-10-31", [story(2, "Tarifa: Governo reage")])).stories;
-  expect(today?.status).toBe("novo");
-  expect(logs.join("\n")).toMatch(/1 story/);
+  const { stories } = await run(fakeOr({ judge: judge as never }), "2026-10-31", [
+    story(2, "Tarifa: Governo reage"),
+    story(3, "Tarifa: outra reacção"),
+  ]);
+  expect(stories[0]?.status).toBe("novo");
+  expect(logs.join("\n")).toMatch(/1 of 2 stories/);
 });
 
 test("an outage while embedding rejects and saves nothing", async () => {

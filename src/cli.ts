@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
@@ -158,41 +158,70 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const digestFor = (id: string) => join(root, "output", `${id}${DIGEST_SUFFIX}`);
   const dbPath = join(root, "data", "news.db");
 
-  // The digest file is only replaced once the step has fully succeeded.
-  const applyContext = async (id: string): Promise<void> => {
+  const reasonFor = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  const readDigest = async (id: string) =>
+    EpisodeDigest.parse(JSON.parse(await readFile(digestFor(id), "utf8")));
+
+  const contextFor = async (id: string, digest: EpisodeDigest, path: string): Promise<EpisodeDigest> => {
     const dir = join(workFor(id), CONTEXT_DIR);
     await rm(dir, { recursive: true, force: true });
     const ledger = await CostLedger.load(new Checkpoint(dir));
     const or = new OpenRouter(config.openrouterApiKey, ledger);
-    const digest = EpisodeDigest.parse(JSON.parse(await readFile(digestFor(id), "utf8")));
     const updated = await deps.context(
-      { or, config, dbPath, costUsd: () => ledger.total, log: deps.log },
+      { or, config, dbPath: path, costUsd: () => ledger.total, log: deps.log },
       id,
       digest,
     );
-    await writeOutput(digestFor(id), updated);
     const linked = updated.stories.filter((s) => s.timeline.length > 0 || s.related.length > 0).length;
     deps.log(`Context: ${linked} of ${updated.stories.length} stories linked, $${ledger.total.toFixed(2)}`);
+    return updated;
   };
 
-  const tryContext = (id: string): Promise<void> =>
-    applyContext(id).catch((error: unknown) => {
-      deps.log(`Context skipped: ${error instanceof Error ? error.message : String(error)}`);
-    });
+  // The digest file is only replaced once the step has fully succeeded.
+  const tryContext = async (id: string): Promise<void> => {
+    try {
+      await writeOutput(digestFor(id), await contextFor(id, await readDigest(id), dbPath));
+    } catch (error) {
+      deps.log(`Context skipped: ${reasonFor(error)} To retry: npm run context -- --date ${id}`);
+    }
+  };
 
   if (opts.rebuild) {
-    await Promise.all(["", "-wal", "-shm"].map((end) => rm(`${dbPath}${end}`, { force: true })));
-    const ids = (await readdir(join(root, "output")))
+    const outputDir = join(root, "output");
+    const names = existsSync(outputDir) ? await readdir(outputDir) : [];
+    const ids = names
       .filter((name) => name.endsWith(DIGEST_SUFFIX))
       .map((name) => name.slice(0, -DIGEST_SUFFIX.length))
       .sort();
+    if (ids.length === 0) throw new Error("No digests to rebuild from. The database was left as it was.");
+
+    const digests: EpisodeDigest[] = [];
     for (const id of ids) {
-      deps.log(`[${id}]`);
-      await applyContext(id).catch((error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error);
-        throw new Error(`Context failed for ${id}: ${reason}`);
-      });
+      try {
+        digests.push(await readDigest(id));
+      } catch (error) {
+        throw new Error(`Digest for ${id} can't be read: ${reasonFor(error)}. Nothing was changed.`);
+      }
     }
+
+    // Replayed beside the live database, so a failure leaves history and digests as they were.
+    const rebuilding = `${dbPath}.rebuild`;
+    await rm(rebuilding, { force: true });
+    const updated: EpisodeDigest[] = [];
+    for (const [i, id] of ids.entries()) {
+      deps.log(`[${id}]`);
+      try {
+        updated.push(await contextFor(id, digests[i]!, rebuilding));
+      } catch (error) {
+        await rm(rebuilding, { force: true });
+        throw new Error(
+          `Context failed for ${id}: ${reasonFor(error)}. The database and digests were left as they were. ` +
+            "Run `npm run context -- --rebuild` to try again.",
+        );
+      }
+    }
+    if (existsSync(rebuilding)) await rename(rebuilding, dbPath);
+    for (const [i, id] of ids.entries()) await writeOutput(digestFor(id), updated[i]);
     return dbPath;
   }
 

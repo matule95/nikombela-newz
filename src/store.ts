@@ -29,7 +29,12 @@ export interface LinkRecord {
 export interface EpisodeRecord {
   episodeId: string;
   date: string;
-  stories: (Omit<StoredStory, "eventId"> & { eventCandidate: string | null; links: LinkRecord[] })[];
+  stories: (Omit<StoredStory, "eventId"> & {
+    eventCandidate: string | null;
+    // Other same-event stories with no event yet, which join this story's event.
+    eventPeers?: string[];
+    links: LinkRecord[];
+  })[];
 }
 
 const SCHEMA = `
@@ -119,17 +124,25 @@ export class Store {
     return this.db.prepare("SELECT * FROM links WHERE story_ref = ?").all(ref) as never;
   }
 
-  saveEpisode(episode: EpisodeRecord): void {
+  // Returns refs that later stories relied on and that no longer exist after this save.
+  saveEpisode(episode: EpisodeRecord): { orphaned: string[] } {
     this.db.exec("BEGIN");
     try {
-      this.removeEpisode(episode.episodeId);
-      for (const story of episode.stories) this.insertStory(story);
+      const previous = this.removeEpisode(episode.episodeId);
+      for (const story of episode.stories) {
+        this.insertStory(story);
+        this.restoreEvent(story.ref, previous.get(story.ref) ?? null);
+      }
       for (const story of episode.stories) {
         for (const link of story.links) this.insertLink(story.ref, link);
         if (story.eventCandidate) this.joinEvent(story.ref, story.eventCandidate);
+        for (const peer of story.eventPeers ?? []) this.joinEvent(peer, story.ref);
       }
+      const orphaned = [...previous.keys()].filter((ref) => !this.story(ref) && this.isCited(ref));
+      for (const ref of orphaned) this.db.prepare("DELETE FROM links WHERE candidate_ref = ?").run(ref);
       this.tidyEvents();
       this.db.exec("COMMIT");
+      return { orphaned };
     } catch (error) {
       this.db.exec("ROLLBACK");
       throw error;
@@ -140,12 +153,33 @@ export class Store {
     return this.db.prepare("SELECT * FROM stories WHERE ref = ?").get(ref) as StoryRow | undefined;
   }
 
-  private removeEpisode(episodeId: string): void {
-    const ofEpisode = "(SELECT ref FROM stories WHERE episode_id = ?)";
+  // Links from later stories into this episode are kept, because a story can only look
+  // backwards and a rerun could never recreate them.
+  private removeEpisode(episodeId: string): Map<string, number | null> {
+    const rows = this.db
+      .prepare("SELECT ref, event_id FROM stories WHERE episode_id = ?")
+      .all(episodeId) as unknown as { ref: string; event_id: number | null }[];
     this.db
-      .prepare(`DELETE FROM links WHERE story_ref IN ${ofEpisode} OR candidate_ref IN ${ofEpisode}`)
-      .run(episodeId, episodeId);
+      .prepare("DELETE FROM links WHERE story_ref IN (SELECT ref FROM stories WHERE episode_id = ?)")
+      .run(episodeId);
     this.db.prepare("DELETE FROM stories WHERE episode_id = ?").run(episodeId);
+    return new Map(rows.map((row) => [row.ref, row.event_id]));
+  }
+
+  private restoreEvent(ref: string, eventId: number | null): void {
+    const needed = this.db
+      .prepare("SELECT 1 FROM links WHERE candidate_ref = ? AND final_verdict = 'same_event'")
+      .get(ref);
+    if (eventId !== null && needed) {
+      this.db.prepare("UPDATE stories SET event_id = ? WHERE ref = ?").run(eventId, ref);
+    }
+  }
+
+  private isCited(ref: string): boolean {
+    const cited = this.db
+      .prepare("SELECT 1 FROM links WHERE candidate_ref = ? AND final_verdict != 'different'")
+      .get(ref);
+    return cited !== undefined;
   }
 
   private insertStory(story: EpisodeRecord["stories"][number]): void {

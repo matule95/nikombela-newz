@@ -1,0 +1,187 @@
+import { existsSync } from "node:fs";
+import { mkdir, readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs as parseFlags } from "node:util";
+import { z } from "zod";
+import { withBrowser } from "./browser.js";
+import { Checkpoint } from "./checkpoint.js";
+import { type Config, loadConfig } from "./config.js";
+import type { Selection } from "./dates.js";
+import { checkTools } from "./ffmpeg.js";
+import { AccountLimitError, CostLedger, OpenRouter } from "./openrouter.js";
+import { Story } from "./schema.js";
+import { downloadEpisode } from "./steps/download.js";
+import { findEpisode } from "./steps/find.js";
+import { hear } from "./steps/hear.js";
+import { buildOutput, cleanupMedia, writeOutput } from "./steps/output.js";
+import { researchStories } from "./steps/research.js";
+import { see } from "./steps/see.js";
+import { type BuiltStory, storify } from "./steps/storify.js";
+import { summariseStories } from "./steps/summarise.js";
+
+const SITE_HOST = "www.stvplay.co.mz";
+const KEPT_ON_FORCE = "video.mp4";
+const BuiltStories = z.array(Story.omit({ research: true, summary: true, summary_basis: true }));
+
+export interface Options {
+  date?: string;
+  url?: string;
+  force: boolean;
+}
+
+export function parseArgs(argv: string[]): Options {
+  const { values } = parseFlags({
+    args: argv,
+    options: {
+      date: { type: "string" },
+      url: { type: "string" },
+      force: { type: "boolean", default: false },
+    },
+  });
+  const { date, url, force } = values;
+  if (date && url) throw new Error("Use either --date or --url, not both.");
+  if (date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("--date must look like YYYY-MM-DD.");
+    const parsed = new Date(`${date}T00:00:00Z`);
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+      throw new Error(`--date ${date} is not a real date.`);
+    }
+  }
+  if (url && URL.parse(url)?.host !== SITE_HOST) throw new Error(`--url must be a ${SITE_HOST} address.`);
+  return { ...(date ? { date } : {}), ...(url ? { url } : {}), force: force ?? false };
+}
+
+export interface RunDeps {
+  loadConfig: () => Config;
+  checkTools: () => Promise<void>;
+  find: (target: { date?: string; url?: string }) => Promise<Selection>;
+  download: (sel: Selection, workDir: string) => Promise<{ videoPath: string; durationS: number }>;
+  hear: typeof hear;
+  see: typeof see;
+  storify: typeof storify;
+  research: typeof researchStories;
+  summarise: typeof summariseStories;
+  cleanupMedia: (workDir: string) => Promise<void>;
+  log: (line: string) => void;
+}
+
+const realDeps: RunDeps = {
+  loadConfig,
+  checkTools,
+  find: (target) => withBrowser((page) => findEpisode(page, target)),
+  download: (sel, workDir) => withBrowser((page) => downloadEpisode(page, sel, workDir)),
+  hear,
+  see,
+  storify,
+  research: researchStories,
+  summarise: summariseStories,
+  cleanupMedia,
+  log: console.log,
+};
+
+class StepFailure extends Error {
+  constructor(
+    readonly step: string,
+    override readonly cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+export function describeFailure(error: unknown): string {
+  const cause = error instanceof StepFailure ? error.cause : error;
+  const message = cause instanceof Error ? cause.message : String(cause);
+  const prefix = error instanceof StepFailure ? `Failed at step "${error.step}": ` : "";
+  if (cause instanceof AccountLimitError) {
+    return `${prefix}${message}\nThe OpenRouter account limit was reached. Progress is saved, so add credit or raise the limit, then run the same command again.`;
+  }
+  return `${prefix}${message}`;
+}
+
+async function clearProgress(workDir: string): Promise<void> {
+  if (!existsSync(workDir)) return;
+  const entries = (await readdir(workDir)).filter((name) => name !== KEPT_ON_FORCE);
+  await Promise.all(entries.map((name) => rm(join(workDir, name), { recursive: true, force: true })));
+}
+
+export async function run(opts: Options & { root?: string }, deps: RunDeps = realDeps): Promise<string> {
+  const root = opts.root ?? ".";
+  const config = deps.loadConfig();
+  await deps.checkTools();
+
+  const outputFor = (date: string) => join(root, "output", `${date}.json`);
+  if (opts.date && !opts.force && existsSync(outputFor(opts.date))) {
+    deps.log(`Already done: ${outputFor(opts.date)}. Use --force to run it again.`);
+    return outputFor(opts.date);
+  }
+
+  const step = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+    deps.log(`[${name}]`);
+    try {
+      return await fn();
+    } catch (error) {
+      throw new StepFailure(name, error);
+    }
+  };
+
+  const selection = await step("find", () => deps.find(opts));
+  const outputPath = outputFor(selection.date);
+  if (!opts.force && existsSync(outputPath)) {
+    deps.log(`Already done: ${outputPath}. Use --force to run it again.`);
+    return outputPath;
+  }
+
+  const workDir = join(root, "work", selection.date);
+  if (opts.force) await clearProgress(workDir);
+  const checkpoint = new Checkpoint(workDir);
+  const ledger = await CostLedger.load(checkpoint);
+  const or = new OpenRouter(config.openrouterApiKey, ledger);
+  const shared = { or, config, checkpoint };
+
+  const { videoPath, durationS } = await step("download", async () => {
+    await mkdir(workDir, { recursive: true });
+    return deps.download(selection, workDir);
+  });
+  const heard = await step("hear", () => deps.hear(shared, videoPath, durationS));
+  const seen = await step("see", () => deps.see(shared, videoPath));
+
+  const stories: BuiltStory[] = await step("storify", async () => {
+    if (await checkpoint.has("storify")) return checkpoint.read("storify", BuiltStories);
+    const built = await deps.storify(shared, heard.segments, seen.events, durationS);
+    await checkpoint.write("storify", built);
+    return built;
+  });
+  const research = await step("research", () => deps.research(shared, stories, selection.date));
+  const summarised = await step("summarise", () => deps.summarise(shared, stories, research));
+
+  await step("output", () =>
+    writeOutput(
+      outputPath,
+      buildOutput({
+        selection,
+        durationS,
+        stories: summarised,
+        audioGaps: heard.gaps,
+        visualGaps: seen.gaps,
+        models: config.models,
+        costUsd: ledger.total,
+        generatedAt: new Date().toISOString(),
+      }),
+    ),
+  );
+  await deps.cleanupMedia(workDir);
+
+  deps.log(`Done: ${outputPath} (${summarised.length} stories, $${ledger.total.toFixed(2)})`);
+  return outputPath;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (existsSync(".env")) process.loadEnvFile(".env");
+  try {
+    await run(parseArgs(process.argv.slice(2)));
+  } catch (error) {
+    console.error(describeFailure(error));
+    process.exitCode = 1;
+  }
+}

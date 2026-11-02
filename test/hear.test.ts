@@ -197,10 +197,10 @@ test("the prompt asks for MM:SS timestamps", async () => {
   expect(text).toContain("MM:SS");
 });
 
-test("a 12 minute episode is cut into 5 minute chunks", async () => {
+test("a 12 minute episode is cut into 2 minute chunks", async () => {
   const or = fakeOr(async () => ({ segments: [] }));
   await hear({ or, config, checkpoint, loadAudio }, "v.mp4", 720);
-  expect(or.chatJson).toHaveBeenCalledTimes(3);
+  expect(or.chatJson).toHaveBeenCalledTimes(8);
 });
 
 test("stitch keeps one copy of a sentence the chunks wrote slightly differently", () => {
@@ -208,5 +208,68 @@ test("stitch keeps one copy of a sentence the chunks wrote slightly differently"
     { chunk: a, segments: [seg(575, 585, "dizem não estar preparados para pagar mais cinco meticais a partir do dia 7 de novembro")] },
     { chunk: b, segments: [seg(10, 20, "dizem não estar preparados para pagar mais cinco meticais a partir do dia sete de novembro"), seg(30, 35, "dois")] },
   ]);
-  expect(result.map((s) => s.text.slice(0, 5))).toEqual(["dizem", "dois"]);
+  const text = result.map((s) => s.text).join(" ");
+  expect(text.match(/dizem/g)).toHaveLength(1);
+  expect(text).toContain("dois");
+});
+
+test("stitch joins inside long segments at the shared words, losing and repeating nothing", () => {
+  const before = "alfa bravo charlie delta";
+  const shared = "echo foxtrot golf hotel india juliet";
+  const after = "kilo lima mike november";
+  const result = stitch([
+    { chunk: a, segments: [seg(540, 598, `${before} ${shared}`)] },
+    { chunk: b, segments: [seg(0, 50, `${shared} ${after}`)] },
+  ]);
+  expect(result.map((s) => s.text).join(" ")).toBe(`${before} ${shared} ${after}`);
+});
+
+test("stitch drops what chunk A wrote after the join in favour of chunk B", () => {
+  const shared = "echo foxtrot golf hotel india juliet";
+  const result = stitch([
+    { chunk: a, segments: [seg(570, 590, shared), seg(590, 600, "kilo li")] },
+    { chunk: b, segments: [seg(0, 20, shared), seg(20, 40, "kilo lima mike")] },
+  ]);
+  expect(result.map((s) => s.text).join(" ")).toBe(`${shared} kilo lima mike`);
+});
+
+test("a trimmed segment keeps its punctuation and original spelling", () => {
+  const result = stitch([
+    { chunk: a, segments: [seg(570, 590, "Echo, foxtrot golf hotel india.")] },
+    { chunk: b, segments: [seg(0, 20, "echo foxtrot golf hotel india. Juliet, Kilo!")] },
+  ]);
+  expect(result.map((s) => s.text).join(" ")).toBe("Echo, foxtrot golf hotel india. Juliet, Kilo!");
+});
+
+test("a trimmed segment's times move with the text", () => {
+  const result = stitch([
+    { chunk: a, segments: [seg(570, 590, "echo foxtrot golf hotel india")] },
+    { chunk: b, segments: [seg(0, 20, "echo foxtrot golf hotel india kilo lima mike november oscar")] },
+  ]);
+  expect(result[1]?.start_s).toBeGreaterThan(570);
+  expect(result[1]?.end_s).toBe(590);
+});
+
+test("the prompt states the exact clip length", async () => {
+  const or = fakeOr(async () => ({ segments: [] }));
+  await hear({ or, config, checkpoint, loadAudio }, "v.mp4", 100);
+  const text = or.chatJson.mock.calls[0]![0].messages[0].content[0].text;
+  expect(text).toContain("01:40");
+});
+
+test("the prompt limits segment length", async () => {
+  const or = fakeOr(async () => ({ segments: [] }));
+  await hear({ or, config, checkpoint, loadAudio }, "v.mp4", 100);
+  expect(or.chatJson.mock.calls[0]![0].messages[0].content[0].text).toContain("15 seconds");
+});
+
+test("stitch joins at the latest shared run, because a chunk can skip its opening words", () => {
+  const long = "alfa bravo charlie delta echo foxtrot golf hotel india juliet";
+  const skipped = "esta frase foi ignorada no segundo excerto";
+  const late = "kilo lima mike november oscar";
+  const result = stitch([
+    { chunk: a, segments: [seg(570, 580, long), seg(580, 588, skipped), seg(588, 598, late)] },
+    { chunk: b, segments: [seg(0, 10, long), seg(10, 20, late), seg(30, 35, "papa quebec")] },
+  ]);
+  expect(result.map((s) => s.text).join(" ")).toBe(`${long} ${skipped} ${late} papa quebec`);
 });

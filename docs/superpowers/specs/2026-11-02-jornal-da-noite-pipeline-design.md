@@ -94,11 +94,11 @@ Reads the episode list and returns the chosen episode's URL, date and duration.
 
 ### 3. hear (`google/gemini-3.7-flash`)
 
-- Converts audio to 16 kHz mono and splits it into 5-minute chunks with 30 seconds of overlap. Tested on real audio, 5-minute chunks agree with each other to within about 4 seconds, while longer clips drifted further.
+- Converts audio to 16 kHz mono and splits it into 2-minute chunks with 30 seconds of overlap. On real audio, timestamps in 5-minute chunks fell behind by up to 46 seconds in some chunks. At 2 minutes, measured probes stayed within about 7 seconds. The prompt also states the exact clip length.
 - Sends up to 3 chunks at a time and asks for verbatim speech in the original language, with no cleaning or summarising.
 - Each segment has `start_s`, `end_s`, `speaker`, `language`, `text`, and `uncertain` for unclear or non-Portuguese speech that could not be transcribed reliably.
 - The model is asked for `MM:SS` timestamps, which are converted to seconds. Asking for raw seconds gave timing errors of 20% or more on real audio.
-- Chunk timestamps are converted to episode time. Overlaps are joined at the longest run of words both chunks heard, because chunk clocks can disagree by seconds and a cut by time alone could lose a sentence. Time is the fallback when no shared run exists.
+- Chunk timestamps are converted to episode time. Overlaps are joined at the exact word, using the latest run of at least 5 words both chunks heard: chunk A's text up to it, chunk B's text after it. Using the latest run matters because the model sometimes skips a sentence in the first seconds of a clip. Time is the fallback when no shared run exists.
 - Speaker labels are only consistent within a chunk. `storify` resolves them across the episode.
 - **Quality checks:** a chunk is rejected if it fails schema validation, has timestamps outside its range, repeats itself, or has an implausible words-per-minute rate. Rejected chunks retry up to 3 times, then fall back to `google/gemini-3.5-flash`.
 - A chunk that still fails is recorded as a `gap` with its time range, and the final JSON reports it.
@@ -134,7 +134,7 @@ Runs per story. Input is the story transcript, on-screen events and research tex
 - `new_facts`: details from the web that were not in the broadcast
 - `conflicts`: places where the web and the broadcast disagree
 
-Every URL must exist in that story's research sources; anything else is removed. A story with no sources gets `summary_basis: "broadcast_only"`, otherwise `"broadcast_and_web"`. Ads and programme segments get no summary.
+Search returns everything it looked at, much of it about other events, so Claude also lists `used_sources`: the URLs that report this specific story. Only those reach the output. Every URL must exist in that story's research results; anything else is removed. A story with no used sources gets `summary_basis: "broadcast_only"`, otherwise `"broadcast_and_web"`. Ads and programme segments get no summary.
 
 ## Output
 

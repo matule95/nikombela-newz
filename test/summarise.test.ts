@@ -21,11 +21,11 @@ const story = (order: number, type: BuiltStory["type"]): BuiltStory => ({
   transcript: [{ start_s: 0, end_s: 5, speaker: "Ana", language: "pt", text: "Houve um incêndio.", uncertain: false }],
 });
 const sources: Source[] = [{ title: "A", url: "https://a.example/1" }];
-const summary = { summary: "Resumo", new_facts: ["Facto"], conflicts: [] };
+const summary = { summary: "Resumo", new_facts: ["Facto"], conflicts: [], used_sources: ["https://a.example/1"] };
 
 test("removes URLs that are not in sources", () => {
   const result = removeUnknownUrls(
-    { summary: "Ver https://invented.example/x agora", new_facts: ["Facto (https://invented.example/y)."], conflicts: [] },
+    { summary: "Ver https://invented.example/x agora", new_facts: ["Facto (https://invented.example/y)."], conflicts: [], used_sources: [] },
     sources,
   );
   expect(result.summary).not.toContain("invented");
@@ -35,7 +35,7 @@ test("removes URLs that are not in sources", () => {
 
 test("keeps URLs that are in sources", () => {
   const text = "Ver https://a.example/1.";
-  expect(removeUnknownUrls({ summary: text, new_facts: [], conflicts: [] }, sources).summary).toBe(text);
+  expect(removeUnknownUrls({ summary: text, new_facts: [], conflicts: [], used_sources: [] }, sources).summary).toBe(text);
 });
 
 let checkpoint: Checkpoint;
@@ -115,4 +115,33 @@ test("the transcript in the output is unchanged", async () => {
   const input = story(1, "news");
   const [result] = await run(fakeOr(async () => summary), [input]);
   expect(result?.transcript).toEqual(input.transcript);
+});
+
+test("keeps only the sources the model says report this story", async () => {
+  const offTopic = { title: "Outro caso", url: "https://b.example/2" };
+  const research = new Map([[1, { text: "Mais", sources: [...sources, offTopic] }]]);
+  const [result] = await run(fakeOr(async () => summary), [story(1, "news")], research);
+  expect(result?.research.sources).toEqual(sources);
+});
+
+test("a story with only off-topic results is broadcast_only with no sources", async () => {
+  const research = new Map([[1, { text: "Outra coisa", sources }]]);
+  const none = { summary: "Resumo", new_facts: [], conflicts: [], used_sources: [] };
+  const [result] = await run(fakeOr(async () => none), [story(1, "news")], research);
+  expect(result?.summary_basis).toBe("broadcast_only");
+  expect(result?.research.sources).toEqual([]);
+});
+
+test("a used source the search never returned is ignored", async () => {
+  const research = new Map([[1, { text: "Mais", sources }]]);
+  const invented = { ...summary, used_sources: ["https://invented.example/x"] };
+  const [result] = await run(fakeOr(async () => invented), [story(1, "news")], research);
+  expect(result?.research.sources).toEqual([]);
+  expect(result?.summary_basis).toBe("broadcast_only");
+});
+
+test("the prompt asks for sources about this specific story", async () => {
+  const or = fakeOr(async () => summary);
+  await run(or, [story(1, "news")], new Map([[1, { text: "Mais", sources }]]));
+  expect(JSON.stringify(or.chatJson.mock.calls[0]![0].messages)).toContain("used_sources");
 });

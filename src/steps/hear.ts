@@ -9,11 +9,10 @@ import { mapLimit } from "../pool.js";
 import type { Gap, Segment } from "../schema.js";
 
 const CONCURRENCY = 3;
-const CHUNK_S = 300;
+const CHUNK_S = 120;
 const OVERLAP_S = 30;
 const ANCHOR_MIN_WORDS = 5;
 const ANCHOR_MARGIN_S = 20;
-const SAME_TAIL_SHARE = 0.6;
 const MAX_WORDS_PER_MINUTE = 260;
 const REPEAT_WORDS = 6;
 const REPEAT_LIMIT = 5;
@@ -32,6 +31,11 @@ export const ChunkTranscript = z.object({
   ),
 });
 export type ChunkTranscript = z.infer<typeof ChunkTranscript>;
+
+const mmss = (seconds: number) => {
+  const whole = Math.round(seconds);
+  return `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
+};
 
 const Stamp = z
   .string()
@@ -58,11 +62,11 @@ export const ModelChunk = z.object({
   ),
 });
 
-const PROMPT = `Transcribe this audio from a Mozambican television news programme, verbatim.
+const buildPrompt = (lengthS: number) => `Transcribe this audio from a Mozambican television news programme, verbatim. The file is exactly ${mmss(lengthS)} long.
 
 Rules:
 - Write exactly what is said, in the language it is said. Do not translate, clean up, correct or summarise.
-- Return one segment per sentence or speaker turn.
+- Return one segment per sentence or speaker turn, and keep each under 15 seconds by splitting long turns at sentence boundaries.
 - start and end are the exact MM:SS position in this audio file at which the segment begins and ends. MM:SS is minutes and seconds, so 01:05 is 65 seconds into the file.
 - speaker is a consistent label within this clip, such as "Speaker 1". Use a real name only if someone says it.
 - language is an ISO 639-1 code where possible, such as "pt". Use "und" if you cannot tell.
@@ -99,48 +103,54 @@ export function validateChunk(result: ChunkTranscript, chunk: Chunk): string | n
   return null;
 }
 
-const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-function tagged(segments: Segment[], indexes: number[]) {
-  return indexes.flatMap((index) => wordsOf(segments[index]!.text).map((word) => ({ word, index })));
+interface Token {
+  word: string;
+  segment: number;
+  // Offset just past the word and any punctuation attached to it.
+  cut: number;
 }
 
-function rangeWhere(segments: Segment[], test: (s: Segment) => boolean): number[] {
-  return segments.flatMap((s, i) => (test(s) ? [i] : []));
+function tokens(segments: Segment[], include: (s: Segment) => boolean): Token[] {
+  return segments.flatMap((s, segment) => {
+    if (!include(s)) return [];
+    return [...s.text.matchAll(/[\p{L}\p{N}]+/gu)].map((match) => {
+      const space = s.text.slice(match.index).search(/\s/);
+      return {
+        word: match[0].toLowerCase(),
+        segment,
+        cut: space === -1 ? s.text.length : match.index + space,
+      };
+    });
+  });
 }
 
-// The two chunks heard the same audio in their overlap, so the longest run of shared words
-// marks one moment in both, even when their clocks disagree by several seconds.
+// The two chunks heard the same audio in their overlap, so a run of shared words marks one
+// moment in both, even when their clocks disagree by several seconds. The latest run wins,
+// because the model sometimes skips a sentence in the first seconds of a clip.
 function findAnchor(
   a: Segment[],
   b: Segment[],
   overlap: { startS: number; endS: number },
-): { lastKept: number; firstKept: number } | null {
-  const left = tagged(a, rangeWhere(a, (s) => s.end_s >= overlap.startS - ANCHOR_MARGIN_S));
-  const right = tagged(b, rangeWhere(b, (s) => s.start_s <= overlap.endS + ANCHOR_MARGIN_S));
+): { left: Token; right: Token } | null {
+  const left = tokens(a, (s) => s.end_s >= overlap.startS - ANCHOR_MARGIN_S);
+  const right = tokens(b, (s) => s.start_s <= overlap.endS + ANCHOR_MARGIN_S);
 
-  let best = { length: 0, leftEnd: -1, rightEnd: -1 };
+  let best: { leftEnd: number; rightEnd: number } | null = null;
   let row = new Array<number>(right.length + 1).fill(0);
   for (let i = 1; i <= left.length; i++) {
     const next = new Array<number>(right.length + 1).fill(0);
     for (let j = 1; j <= right.length; j++) {
       if (left[i - 1]!.word !== right[j - 1]!.word) continue;
       next[j] = row[j - 1]! + 1;
-      if (next[j]! > best.length) best = { length: next[j]!, leftEnd: i - 1, rightEnd: j - 1 };
+      if (next[j]! >= ANCHOR_MIN_WORDS) best = { leftEnd: i - 1, rightEnd: j - 1 };
     }
     row = next;
   }
-  if (best.length < ANCHOR_MIN_WORDS) return null;
+  return best && { left: left[best.leftEnd]!, right: right[best.rightEnd]! };
+}
 
-  // A segment the anchor ends inside stays, so a split sentence can repeat a few words but
-  // never lose any. It only goes if what it says after the anchor is also what chunk A's
-  // segment says after the anchor.
-  const lastKept = left[best.leftEnd]!.index;
-  const owner = right[best.rightEnd]!.index;
-  const rest = right.slice(best.rightEnd + 1).filter((w) => w.index === owner).map((w) => w.word);
-  const kept = new Set(left.slice(best.leftEnd + 1).filter((w) => w.index === lastKept).map((w) => w.word));
-  const repeated = rest.filter((word) => kept.has(word)).length >= rest.length * SAME_TAIL_SHARE;
-  return { lastKept, firstKept: repeated ? owner + 1 : owner };
+function timeAt(s: Segment, cut: number): number {
+  return Math.round(s.start_s + (s.end_s - s.start_s) * (cut / s.text.length));
 }
 
 export function stitch(
@@ -151,12 +161,14 @@ export function stitch(
     .sort((x, y) => x.chunk.index - y.chunk.index)
     .map(({ chunk, segments }) => ({
       chunk,
-      segments: segments.map((s) => ({
-        ...s,
-        start_s: s.start_s + chunk.startS,
-        end_s: s.end_s + chunk.startS,
-        speaker: `c${chunk.index}:${s.speaker}`,
-      })),
+      segments: segments
+        .map((s) => ({
+          ...s,
+          start_s: s.start_s + chunk.startS,
+          end_s: s.end_s + chunk.startS,
+          speaker: `c${chunk.index}:${s.speaker}`,
+        }))
+        .sort((x, y) => x.start_s - y.start_s),
       first: 0,
       last: segments.length - 1,
     }));
@@ -168,8 +180,21 @@ export function stitch(
 
     const anchor = findAnchor(a.segments, b.segments, { startS: b.chunk.startS, endS: a.chunk.endS });
     if (anchor) {
-      a.last = Math.min(a.last, anchor.lastKept);
-      b.first = anchor.firstKept;
+      // Join at the exact word: chunk A's text up to it, chunk B's text after it.
+      const head = a.segments[anchor.left.segment]!;
+      a.segments[anchor.left.segment] = {
+        ...head,
+        text: head.text.slice(0, anchor.left.cut),
+        end_s: timeAt(head, anchor.left.cut),
+      };
+      a.last = anchor.left.segment;
+
+      const tail = b.segments[anchor.right.segment]!;
+      const rest = tail.text.slice(anchor.right.cut).trim();
+      if (rest) {
+        b.segments[anchor.right.segment] = { ...tail, text: rest, start_s: timeAt(tail, anchor.right.cut) };
+      }
+      b.first = rest ? anchor.right.segment : anchor.right.segment + 1;
       continue;
     }
     const boundary = a.chunk.endS - overlapS / 2;
@@ -179,9 +204,7 @@ export function stitch(
     if (!b.segments.some((s) => middle(s) >= boundary)) b.first = b.segments.length;
   }
 
-  return parts
-    .flatMap((p) => p.segments.slice(p.first, p.last + 1))
-    .sort((x, y) => x.start_s - y.start_s);
+  return parts.flatMap((p) => p.segments.slice(p.first, p.last + 1));
 }
 
 export interface HearDeps {
@@ -215,7 +238,7 @@ export async function hear(
       {
         role: "user",
         content: [
-          { type: "text", text: PROMPT },
+          { type: "text", text: buildPrompt(chunk.endS - chunk.startS) },
           { type: "input_audio", input_audio: { data: await loadAudio(chunk), format: "mp3" } },
         ],
       },

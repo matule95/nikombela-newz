@@ -1,0 +1,181 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, expect, test, vi } from "vitest";
+import { SignedOutError } from "../src/browser.js";
+import { describeFailure, parseArgs, type RunDeps, run } from "../src/cli.js";
+import { loadConfig } from "../src/config.js";
+import type { Selection } from "../src/dates.js";
+import { AccountLimitError } from "../src/openrouter.js";
+
+const URL_OK = "https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/31-out-2026-3";
+
+test("rejects --date 2026-13-40", () => {
+  expect(() => parseArgs(["--date", "2026-13-40"])).toThrow(/date/i);
+});
+
+test("rejects --date 2026-02-30", () => {
+  expect(() => parseArgs(["--date", "2026-02-30"])).toThrow(/date/i);
+});
+
+test("rejects a date in another format", () => {
+  expect(() => parseArgs(["--date", "31/10/2026"])).toThrow(/YYYY-MM-DD/);
+});
+
+test("rejects --date with --url", () => {
+  expect(() => parseArgs(["--date", "2026-10-31", "--url", URL_OK])).toThrow(/either/i);
+});
+
+test("rejects a --url on another site", () => {
+  expect(() => parseArgs(["--url", "https://evil.example/videos/x"])).toThrow(/stvplay/i);
+});
+
+test("rejects an unknown flag", () => {
+  expect(() => parseArgs(["--nope"])).toThrow();
+});
+
+test("accepts valid arguments", () => {
+  expect(parseArgs(["--date", "2026-10-31", "--force"])).toEqual({ date: "2026-10-31", force: true });
+  expect(parseArgs([])).toEqual({ force: false });
+});
+
+const selection: Selection = {
+  listing: { title: "31 Out 2026", slug: "31-out-2026-3", url: URL_OK, durationS: 2505 },
+  date: "2026-10-31",
+  dateConfidence: "high",
+  alternatives: [],
+};
+const seg = { start_s: 0, end_s: 5, speaker: "A", language: "pt", text: "x", uncertain: false };
+const built = {
+  order: 1, headline: "H", type: "news" as const, start_s: 0, end_s: 10,
+  speakers: [], on_screen_text: [], transcript: [seg],
+};
+
+const digestResult = {
+  episode: { date: "2026-10-31", title: "31 Out 2026", url: URL_OK },
+  stories: [],
+  run: { model: "m", cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
+};
+
+let root: string;
+let calls: string[];
+let deps: RunDeps;
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "cli-"));
+  calls = [];
+  const track = <T>(name: string, value: T) =>
+    vi.fn(async () => {
+      calls.push(name);
+      return value;
+    });
+  deps = {
+    loadConfig: () => loadConfig({ OPENROUTER_API_KEY: "x" }),
+    checkTools: track("checkTools", undefined),
+    find: track("find", selection),
+    download: track("download", { videoPath: join(root, "v.mp4"), durationS: 2505 }),
+    hear: track("hear", { segments: [seg], gaps: [] }),
+    see: track("see", { events: [], gaps: [] }),
+    storify: track("storify", [built]),
+    research: track("research", new Map([[1, { text: "w", sources: [] }]])),
+    summarise: track("summarise", [
+      {
+        ...built,
+        research: { sources: [], new_facts: [], conflicts: [] },
+        summary: "S",
+        summary_basis: "broadcast_only" as const,
+      },
+    ]),
+    digest: track("digest", digestResult),
+    cleanupMedia: track("cleanup", undefined),
+    log: () => {},
+  };
+});
+
+test("steps run in spec order", async () => {
+  await run({ force: false, root }, deps);
+  expect(calls).toEqual([
+    "checkTools", "find", "download", "hear", "see", "storify", "research", "summarise", "digest", "cleanup",
+  ]);
+  expect(existsSync(join(root, "output", "2026-10-31.json"))).toBe(true);
+});
+
+test("a failed run keeps media", async () => {
+  deps.summarise = vi.fn(async () => {
+    throw new Error("nope");
+  });
+  await expect(run({ force: false, root }, deps)).rejects.toThrow("nope");
+  expect(deps.cleanupMedia).not.toHaveBeenCalled();
+  expect(existsSync(join(root, "output", "2026-10-31.json"))).toBe(false);
+});
+
+test("a failed schema check writes no output file", async () => {
+  deps.summarise = vi.fn(async () => [{ ...built }]) as unknown as RunDeps["summarise"];
+  await expect(run({ force: false, root }, deps)).rejects.toThrow();
+  expect(existsSync(join(root, "output", "2026-10-31.json"))).toBe(false);
+});
+
+test("completed steps are skipped on rerun", async () => {
+  deps.summarise = vi.fn(async () => {
+    throw new Error("nope");
+  });
+  await run({ force: false, root }, deps).catch(() => {});
+  calls.length = 0;
+  await run({ force: false, root }, deps).catch(() => {});
+  expect(calls).not.toContain("storify");
+});
+
+test("--force clears saved progress for that episode only", async () => {
+  const other = join(root, "work", "2026-10-30");
+  await mkdir(other, { recursive: true });
+  await writeFile(join(other, "storify.json"), "[]");
+  const mine = join(root, "work", "2026-10-31");
+  await mkdir(mine, { recursive: true });
+  await writeFile(join(mine, "storify.json"), "[]");
+  await writeFile(join(mine, "video.mp4"), "v");
+
+  await run({ force: true, root }, deps);
+
+  expect(calls).toContain("storify");
+  expect(existsSync(join(other, "storify.json"))).toBe(true);
+  expect(existsSync(join(mine, "video.mp4"))).toBe(true);
+});
+
+test("an existing output without --force is reported and nothing is spent", async () => {
+  await run({ force: false, root, date: "2026-10-31" }, deps);
+  calls.length = 0;
+  const path = await run({ force: false, root, date: "2026-10-31" }, deps);
+  expect(path).toContain("2026-10-31.json");
+  expect(calls).toEqual(["checkTools"]);
+});
+
+test("missing key or ffmpeg fails before the browser opens", async () => {
+  deps.loadConfig = () => loadConfig({});
+  await expect(run({ force: false, root }, deps)).rejects.toThrow(/OPENROUTER_API_KEY/);
+  expect(deps.find).not.toHaveBeenCalled();
+
+  deps.loadConfig = () => loadConfig({ OPENROUTER_API_KEY: "x" });
+  deps.checkTools = vi.fn(async () => {
+    throw new Error("ffmpeg was not found on PATH.");
+  });
+  await expect(run({ force: false, root }, deps)).rejects.toThrow(/ffmpeg/);
+  expect(deps.find).not.toHaveBeenCalled();
+});
+
+test("the failing step is named", async () => {
+  deps.see = vi.fn(async () => {
+    throw new Error("nope");
+  });
+  const error = await run({ force: false, root }, deps).catch((e: unknown) => e);
+  expect(describeFailure(error)).toMatch(/see/);
+});
+
+test("AccountLimitError says the OpenRouter limit was reached and a rerun continues", () => {
+  const text = describeFailure(new AccountLimitError("limit reached (402)"));
+  expect(text).toMatch(/OpenRouter/);
+  expect(text).toMatch(/run the same command again/i);
+});
+
+test("SignedOutError tells the user to run npm run login", () => {
+  expect(describeFailure(new SignedOutError())).toMatch(/npm run login/);
+});

@@ -1,7 +1,7 @@
 # Jornal da Noite News Pipeline: Design
 
 **Date:** 2026-11-02
-**Status:** Design approved in chat; awaiting review of this spec
+**Status:** Implemented. Real runs covered episodes of 42, 60 and 92 minutes.
 
 ## Goal
 
@@ -47,7 +47,7 @@ Node.js 22 and TypeScript, run with `tsx`, using `npm` scripts. No Python.
 
 | Need | Choice |
 |---|---|
-| Browser automation | `playwright` with a persistent Chromium profile |
+| Browser automation | `playwright` with a persistent Microsoft Edge profile |
 | Media | `ffmpeg` and `ffprobe`, already installed, called as child processes |
 | Model calls | Plain `fetch` to OpenRouter's chat completions API through one wrapper |
 | Validation | `zod` for all model responses and the final JSON |
@@ -89,22 +89,23 @@ Reads the episode list and returns the chosen episode's URL, date and duration.
 - Opens the episode with the saved session and reads `VHX.video.isDRM`. If it is not `"false"`, stops.
 - Captures the `playlist.m3u8` URL from the player's network traffic.
 - Uses `ffmpeg` to copy the best audio and the video rendition closest to, without exceeding, 720p. Captions need to be readable, so 720p is preferred over the smallest rendition.
-- Confirms with `ffprobe` that the downloaded duration is within 5 seconds of the player's duration. Otherwise it retries, then fails.
+- Retries each stream segment 3 times, and fails if ffmpeg still has to skip one, because a skipped segment leaves a hole that durations cannot reveal. Confirms with `ffprobe` that the shortest stream is within 5 seconds of the player's duration. Otherwise it retries, then fails.
 - Stream URLs are never logged or saved.
 
 ### 3. hear (`google/gemini-3.7-flash`)
 
-- Converts audio to 16 kHz mono and splits it into 10-minute chunks with 30 seconds of overlap.
+- Converts audio to 16 kHz mono and splits it into 2-minute chunks with 30 seconds of overlap. On real audio, timestamps in 5-minute chunks fell behind by up to 46 seconds in some chunks. At 2 minutes, measured probes stayed within about 7 seconds. The prompt also states the exact clip length.
 - Sends up to 3 chunks at a time and asks for verbatim speech in the original language, with no cleaning or summarising.
 - Each segment has `start_s`, `end_s`, `speaker`, `language`, `text`, and `uncertain` for unclear or non-Portuguese speech that could not be transcribed reliably.
-- Chunk timestamps are converted to episode time, and overlaps are de-duplicated.
+- The model is asked for `MM:SS` timestamps, which are converted to seconds. Asking for raw seconds gave timing errors of 20% or more on real audio.
+- Chunk timestamps are converted to episode time. Overlaps are joined at the exact word, using the latest run of at least 5 words both chunks heard: chunk A's text up to it, chunk B's text after it. Using the latest run matters because the model sometimes skips a sentence in the first seconds of a clip. Time is the fallback when no shared run exists.
 - Speaker labels are only consistent within a chunk. `storify` resolves them across the episode.
-- **Quality checks:** a chunk is rejected if it fails schema validation, has timestamps outside its range, repeats itself, or has an implausible words-per-minute rate. Rejected chunks retry up to 3 times, then fall back to `google/gemini-3.5-flash`.
+- **Quality checks:** a chunk is rejected if it fails schema validation, has timestamps outside its range, repeats itself, or has an implausible words-per-minute rate. Rejected chunks are tried up to 4 times, then fall back to `google/gemini-3.5-flash`.
 - A chunk that still fails is recorded as a `gap` with its time range, and the final JSON reports it.
 
-### 4. see (`google/gemini-3.7-flash`)
+### 4. see (`google/gemini-3.5-flash-lite`)
 
-- Extracts one frame every 4 seconds at 1280 pixels wide, and drops near-duplicates with ffmpeg's `mpdecimate` filter.
+- Extracts one frame every 4 seconds at 1280 pixels wide, then keeps a frame only when the caption area changed, plus one every 20 seconds as a safety net. Footage moves constantly but captions rarely change, so this keeps about a third of the frames. `FRAME_FILTER=all` sends every frame instead. Some short full-screen graphics can be missed.
 - Sends batches of 40 frames, labelled with their timestamps, up to 3 batches at a time.
 - Returns events with `t`, `kind` (`caption`, `headline`, `ticker`, `location`, `other`), `text`, and for captions `name` and `role`.
 - Failure in this step does not lose speech. Failed batches are recorded as gaps and the run continues.
@@ -129,11 +130,19 @@ Receives the time-ordered merged transcript and on-screen events, and returns:
 
 Runs per story. Input is the story transcript, on-screen events and research text, with the research clearly delimited as untrusted data. Output:
 
-- `summary`: what happened, in `SUMMARY_LANGUAGE` (default English)
+- `summary`: what happened, in `SUMMARY_LANGUAGE` (default Portuguese, as written in Mozambique). Transcripts and quotes keep the language each speaker used.
 - `new_facts`: details from the web that were not in the broadcast
 - `conflicts`: places where the web and the broadcast disagree
 
-Every URL must exist in that story's research sources; anything else is removed. A story with no sources gets `summary_basis: "broadcast_only"`, otherwise `"broadcast_and_web"`. Ads and programme segments get no summary.
+Search returns everything it looked at, much of it about other events, so Claude also lists `used_sources`: the URLs that report this specific story. Only those reach the output. Every URL must exist in that story's research results; anything else is removed. A story with no used sources gets `summary_basis: "broadcast_only"`, otherwise `"broadcast_and_web"`. Ads and programme segments get no summary.
+
+### 8. digest (`anthropic/claude-sonnet-5.5`)
+
+Runs per summarised story, after the full output is written, so a digest failure never loses the full record. Writes `output/<id>-digest.json`. `npm run digest -- --date <date>` builds one from an existing output, with no video.
+
+Each story has `in_brief` (at most 25 words requested, 40 enforced), 1 to 5 `key_points` (20 requested, 30 enforced), `who`, `where`, `numbers`, `quote`, `why_it_matters`, `what_next`, `extra_from_web`, `disputed`, `sources` and `based_on`.
+
+The model writes the prose. `quote` is checked word for word against what that speaker said and is dropped if it doesn't match. People not in the story are removed. `sources`, `extra_from_web`, `disputed` and `based_on` come from the full record, not the model.
 
 ## Output
 
@@ -194,8 +203,8 @@ Every URL must exist in that story's research sources; anything else is removed.
 | Variable | Default |
 |---|---|
 | `OPENROUTER_API_KEY` | required |
-| `SUMMARY_LANGUAGE` | `English` |
-| `MODEL_HEAR`, `MODEL_SEE`, `MODEL_STORIFY`, `MODEL_RESEARCH`, `MODEL_SUMMARISE` | as named above |
+| `SUMMARY_LANGUAGE` | `Portuguese, as written in Mozambique` |
+| `MODEL_HEAR`, `MODEL_SEE`, `MODEL_STORIFY`, `MODEL_RESEARCH`, `MODEL_SUMMARISE`, `MODEL_DIGEST` | as named above |
 
 ## Project layout
 
@@ -206,7 +215,7 @@ src/
   config.ts         loads and validates .env
   schema.ts         zod schemas and shared types
   checkpoint.ts     per-step saved progress
-  openrouter.ts     model calls, retries, cost tracking, budget limit
+  openrouter.ts     model calls, retries, cost tracking
   ffmpeg.ts         ffmpeg and ffprobe wrappers
   dates.ts          title and slug date parsing
   steps/
@@ -223,9 +232,9 @@ test/
 - `openrouter.ts` is the only code that calls models. It retries rate limits and server errors with backoff.
 - It reads each response's reported cost and adds it to a running total saved with the checkpoints. The pipeline has no spending limit of its own for now; the OpenRouter key's own $50 monthly limit still applies, and hitting it fails the run with progress kept.
 - Fatal errors print which step failed and what to do. A failed run leaves `work/<date>/` in place, media included, so it can resume.
-- After a successful run, media files in `work/<date>/` are deleted. Step JSON stays.
+- After a run with no gaps, media files in `work/<date>/` are deleted. Step JSON stays. A run that finishes with gaps keeps its video and says so, and running the same command again retries them. If retried text changes the transcript or screen text, stories, research and summaries are rebuilt, so recovered speech is never left out.
 
-Estimated cost is $0.90 to $1.30 per episode, about $30 to $40 per month if run daily. This is an estimate until the first real run reports actual cost.
+A one-hour episode (1 Nov 2026) cost $1.14 with these settings, so a 90-minute episode should cost about $1.70, and daily runs about $37 per month at recent episode lengths. Sending every frame to `google/gemini-3.7-flash` cost $2.25 for the same episode, with no better captions or writing. Using Haiku for summaries and digests cost $0.72, but its digest padded `what_next` with non-events.
 
 ## Testing
 
@@ -241,6 +250,8 @@ Estimated cost is $0.90 to $1.30 per episode, about $30 to $40 per month if run 
 
 **Real run:** the 31 Oct 2026 episode (41:45, the shortest recent episode), then one 90-minute episode to test the upper end.
 
+**Done:** the 92-minute episode (28 Oct 2026) ran to completion with no gaps, using the default settings. A 54-minute studio analysis in that episode stayed one story, so its digest entry is thin for its length.
+
 **Accuracy check before calling it done:**
 
 - Compare three sampled 2-minute passages with the actual video, covering anchor, field report and interview.
@@ -253,6 +264,8 @@ Estimated cost is $0.90 to $1.30 per episode, about $30 to $40 per month if run 
 Daily scheduling, a database, a user interface, batch processing of past episodes, multiple shows, translating transcripts, and publishing.
 
 ## Known risks
+
+- **OpenRouter account credit** is separate from the key limit. A run stops when the account runs out, with progress saved.
 
 - **OpenRouter audio handling** at this length is untested. Chunk size may change after the first run, without changing the design.
 - **Mozambican names and places** may be misheard. Captions correct them where shown; others remain best effort.

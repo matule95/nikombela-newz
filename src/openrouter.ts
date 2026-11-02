@@ -1,0 +1,217 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { type ZodType, z } from "zod";
+import type { Checkpoint } from "./checkpoint.js";
+import type { Source } from "./schema.js";
+
+const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const BACKOFF_MS = [2_000, 8_000, 30_000];
+const COST_CHECKPOINT = "cost";
+
+export class ModelResponseError extends Error {}
+export class OpenRouterAuthError extends Error {}
+export class AccountLimitError extends Error {}
+export class ServiceUnavailableError extends Error {}
+
+// A transient failure says nothing about the content, so it must never become a gap.
+class Retryable extends Error {
+  constructor(
+    message: string,
+    readonly transient = false,
+  ) {
+    super(message);
+  }
+}
+
+export type ContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } }
+  | { type: "input_audio"; input_audio: { data: string; format: string } };
+
+export interface Message {
+  role: "system" | "user" | "assistant";
+  content: string | ContentPart[];
+}
+
+export class CostLedger {
+  total = 0;
+  private saving: Promise<void> = Promise.resolve();
+
+  private constructor(private readonly checkpoint: Checkpoint) {}
+
+  static async load(checkpoint: Checkpoint): Promise<CostLedger> {
+    const ledger = new CostLedger(checkpoint);
+    if (await checkpoint.has(COST_CHECKPOINT)) {
+      const saved = await checkpoint.read(COST_CHECKPOINT, z.object({ total: z.number() }));
+      ledger.total = saved.total;
+    }
+    return ledger;
+  }
+
+  add(usd: number): Promise<void> {
+    this.total += usd;
+    const total = this.total;
+    this.saving = this.saving.then(() => this.checkpoint.write(COST_CHECKPOINT, { total }));
+    return this.saving;
+  }
+}
+
+const ResponseBody = z.object({
+  error: z.object({ code: z.union([z.number(), z.string()]).optional() }).loose().optional(),
+  choices: z
+    .array(
+      z.object({
+        finish_reason: z.string().nullish(),
+        message: z
+          .object({
+            content: z.string().nullish(),
+            annotations: z
+              .array(
+                z
+                  .object({
+                    url_citation: z.object({ url: z.string(), title: z.string().nullish() }).optional(),
+                  })
+                  .loose(),
+              )
+              .nullish(),
+          })
+          .loose(),
+      }),
+    )
+    .optional(),
+  citations: z.array(z.string()).nullish(),
+  usage: z.object({ cost: z.number().nullish() }).loose().nullish(),
+});
+type ResponseBody = z.infer<typeof ResponseBody>;
+
+export function stripFences(text: string): string {
+  const fenced = /^```[a-z]*\s*([\s\S]*?)\s*```$/i.exec(text.trim());
+  return fenced ? fenced[1]! : text.trim();
+}
+
+function collectCitations(body: ResponseBody): Source[] {
+  const annotated = (body.choices?.[0]?.message.annotations ?? []).flatMap((a) =>
+    a.url_citation ? [{ url: a.url_citation.url, title: a.url_citation.title || a.url_citation.url }] : [],
+  );
+  const plain = (body.citations ?? []).map((url) => ({ url, title: url }));
+  const seen = new Set<string>();
+  return [...annotated, ...plain].filter(({ url }) => {
+    if (!/^https?:\/\//i.test(url) || seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  });
+}
+
+interface Options {
+  fetch?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export class OpenRouter {
+  private readonly fetch: typeof fetch;
+  private readonly sleep: (ms: number) => Promise<void>;
+
+  constructor(
+    private readonly apiKey: string,
+    private readonly ledger: CostLedger,
+    opts: Options = {},
+  ) {
+    this.fetch = opts.fetch ?? fetch;
+    this.sleep = opts.sleep ?? ((ms) => delay(ms));
+  }
+
+  private scrub(text: string): string {
+    return text.replaceAll(this.apiKey, "[redacted]").slice(0, 300);
+  }
+
+  private async post(payload: object): Promise<ResponseBody> {
+    let response: Response;
+    try {
+      response = await this.fetch(ENDPOINT, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, usage: { include: true } }),
+      });
+    } catch (error) {
+      throw new Retryable(`network error: ${String(error)}`, true);
+    }
+
+    const text = await response.text();
+    const detail = this.scrub(text);
+    if (response.status === 401) throw new OpenRouterAuthError(`OpenRouter rejected the key (401): ${detail}`);
+    if (response.status === 402 || (response.status === 403 && /limit/i.test(text))) {
+      throw new AccountLimitError(`OpenRouter limit reached (${response.status}): ${detail}`);
+    }
+    if (response.status === 408 || response.status === 429 || response.status >= 500) {
+      throw new Retryable(`HTTP ${response.status}: ${detail}`, true);
+    }
+    if (!response.ok) throw new ModelResponseError(`HTTP ${response.status}: ${detail}`);
+
+    let body: ResponseBody;
+    try {
+      body = ResponseBody.parse(JSON.parse(text));
+    } catch {
+      throw new Retryable(`unreadable response body: ${detail}`, true);
+    }
+    await this.ledger.add(body.usage?.cost ?? 0);
+    if (body.error) {
+      const message = this.scrub(JSON.stringify(body.error));
+      if (body.error.code === 401) throw new OpenRouterAuthError(`OpenRouter rejected the key: ${message}`);
+      if (body.error.code === 402) throw new AccountLimitError(`OpenRouter limit reached: ${message}`);
+      throw new Retryable(`error in response: ${message}`, true);
+    }
+    return body;
+  }
+
+  private async attempt<T>(payload: object, parse: (body: ResponseBody, content: string) => T): Promise<T> {
+    let last = new Retryable("unknown error");
+    for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
+      try {
+        const body = await this.post(payload);
+        const choice = body.choices?.[0];
+        if (choice?.finish_reason === "length") throw new Retryable("response was truncated");
+        if (!choice?.message.content) throw new Retryable("response was empty");
+        return parse(body, choice.message.content);
+      } catch (error) {
+        if (!(error instanceof Retryable)) throw error;
+        last = error;
+      }
+      const wait = BACKOFF_MS[attempt];
+      if (wait !== undefined) await this.sleep(wait);
+    }
+    const message = `no usable response after ${BACKOFF_MS.length + 1} attempts: ${last.message}`;
+    throw last.transient ? new ServiceUnavailableError(message) : new ModelResponseError(message);
+  }
+
+  chatJson<T>(req: {
+    model: string;
+    messages: Message[];
+    schema: ZodType<T>;
+    validate?: (value: T) => string | null;
+    maxTokens?: number;
+  }): Promise<T> {
+    const payload = {
+      model: req.model,
+      messages: req.messages,
+      response_format: { type: "json_object" },
+      ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+    };
+    return this.attempt(payload, (_body, content) => {
+      let value: T;
+      try {
+        value = req.schema.parse(JSON.parse(stripFences(content)));
+      } catch (error) {
+        throw new Retryable(`invalid JSON from model: ${this.scrub(String(error))}`);
+      }
+      const problem = req.validate?.(value);
+      if (problem) throw new Retryable(`rejected response: ${problem}`);
+      return value;
+    });
+  }
+
+  chatText(req: { model: string; messages: Message[] }): Promise<{ text: string; citations: Source[] }> {
+    return this.attempt({ model: req.model, messages: req.messages }, (body, text) => ({
+      text,
+      citations: collectCitations(body),
+    }));
+  }
+}

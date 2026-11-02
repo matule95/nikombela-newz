@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { needsMorePages, parseListingLinks } from "../src/steps/find.js";
+
+const fixture = JSON.parse(
+  readFileSync(new URL("./fixtures/listing-links.json", import.meta.url), "utf8"),
+) as { href: string; text: string }[];
+
+test("parses duration, title and slug", () => {
+  expect(parseListingLinks(fixture)[0]).toMatchObject({
+    title: "01 Nov. 2026",
+    slug: "01-nov-2026-1",
+    durationS: 3604,
+    url: "https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/01-nov-2026-1",
+  });
+});
+
+test("parses mm:ss durations", () => {
+  expect(parseListingLinks(fixture)[1]?.durationS).toBe(2505);
+});
+
+test("ignores links that are not episodes", () => {
+  const links = [
+    { href: "https://www.stvplay.co.mz/browse", text: "BROWSE" },
+    { href: "https://www.stvplay.co.mz/outro-show/season:1/videos/a", text: "12:00" },
+    { href: "https://www.stvplay.co.mz/outro-show/season:1/videos/a", text: "Outro" },
+    ...fixture,
+  ];
+  expect(parseListingLinks(links)).toHaveLength(3);
+});
+
+test("keeps page order", () => {
+  expect(parseListingLinks(fixture).map((e) => e.slug)).toEqual([
+    "01-nov-2026-1",
+    "31-out-2026-3",
+    "30-out-102026",
+  ]);
+});
+
+test("an entry with no duration is skipped", () => {
+  const links = [{ href: fixture[0]!.href, text: "01 Nov. 2026" }];
+  expect(parseListingLinks(links)).toEqual([]);
+});
+
+test("needsMorePages continues while entries are newer than the target", () => {
+  const listings = parseListingLinks(fixture);
+  expect(needsMorePages(listings, "2026-10-12", 2026)).toBe(true);
+});
+
+test("needsMorePages stops once an older entry is seen", () => {
+  const listings = parseListingLinks(fixture);
+  expect(needsMorePages(listings, "2026-10-31", 2026)).toBe(false);
+});
+
+test("needsMorePages continues when the last entry is on the target date", () => {
+  const listings = parseListingLinks(fixture);
+  expect(needsMorePages(listings, "2026-10-30", 2026)).toBe(true);
+});

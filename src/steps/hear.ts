@@ -13,7 +13,7 @@ const CHUNK_S = 300;
 const OVERLAP_S = 30;
 const ANCHOR_MIN_WORDS = 5;
 const ANCHOR_MARGIN_S = 20;
-const SAME_SEGMENT_SHARE = 0.7;
+const SAME_TAIL_SHARE = 0.6;
 const MAX_WORDS_PER_MINUTE = 260;
 const REPEAT_WORDS = 6;
 const REPEAT_LIMIT = 5;
@@ -133,18 +133,14 @@ function findAnchor(
   if (best.length < ANCHOR_MIN_WORDS) return null;
 
   // A segment the anchor ends inside stays, so a split sentence can repeat a few words but
-  // never lose any. It only goes if chunk A already holds nearly all of its words.
+  // never lose any. It only goes if what it says after the anchor is also what chunk A's
+  // segment says after the anchor.
   const lastKept = left[best.leftEnd]!.index;
   const owner = right[best.rightEnd]!.index;
-  const finished = right[best.rightEnd + 1]?.index !== owner;
-  const repeated = sharedShare(a[lastKept]!.text, b[owner]!.text) >= SAME_SEGMENT_SHARE;
-  return { lastKept, firstKept: finished || repeated ? owner + 1 : owner };
-}
-
-function sharedShare(kept: string, candidate: string): number {
-  const available = new Set(wordsOf(kept));
-  const words = wordsOf(candidate);
-  return words.filter((word) => available.has(word)).length / words.length;
+  const rest = right.slice(best.rightEnd + 1).filter((w) => w.index === owner).map((w) => w.word);
+  const kept = new Set(left.slice(best.leftEnd + 1).filter((w) => w.index === lastKept).map((w) => w.word));
+  const repeated = rest.filter((word) => kept.has(word)).length >= rest.length * SAME_TAIL_SHARE;
+  return { lastKept, firstKept: repeated ? owner + 1 : owner };
 }
 
 export function stitch(

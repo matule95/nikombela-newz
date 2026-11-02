@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,6 +23,8 @@ import { summariseStories } from "./steps/summarise.js";
 
 const SITE_HOST = "www.stvplay.co.mz";
 const KEPT_ON_FORCE = "video.mp4";
+const STORIFY_INPUT = "storify-input";
+const STORY_DEPENDENT = ["research", "summary"];
 const BuiltStories = z.array(Story.omit({ research: true, summary: true, summary_basis: true }));
 
 export interface Options {
@@ -110,8 +113,12 @@ export async function run(opts: Options & { root?: string }, deps: RunDeps = rea
   const config = deps.loadConfig();
   await deps.checkTools();
 
-  const outputFor = (date: string) => join(root, "output", `${date}.json`);
-  if (opts.date && !opts.force && existsSync(outputFor(opts.date))) {
+  const outputFor = (id: string) => join(root, "output", `${id}.json`);
+  const workFor = (id: string) => join(root, "work", id);
+  // Media only outlives a finished run when it had gaps, so that a rerun can retry them.
+  const finished = (id: string) =>
+    !opts.force && existsSync(outputFor(id)) && !existsSync(join(workFor(id), KEPT_ON_FORCE));
+  if (opts.date && finished(opts.date)) {
     deps.log(`Already done: ${outputFor(opts.date)}. Use --force to run it again.`);
     return outputFor(opts.date);
   }
@@ -126,13 +133,14 @@ export async function run(opts: Options & { root?: string }, deps: RunDeps = rea
   };
 
   const selection = await step("find", () => deps.find(opts));
-  const outputPath = outputFor(selection.date);
-  if (!opts.force && existsSync(outputPath)) {
+  const id = selection.secondary ? `${selection.date}-${selection.listing.slug}` : selection.date;
+  const outputPath = outputFor(id);
+  if (finished(id)) {
     deps.log(`Already done: ${outputPath}. Use --force to run it again.`);
     return outputPath;
   }
 
-  const workDir = join(root, "work", selection.date);
+  const workDir = workFor(id);
   if (opts.force) await clearProgress(workDir);
   const checkpoint = new Checkpoint(workDir);
   const ledger = await CostLedger.load(checkpoint);
@@ -147,9 +155,19 @@ export async function run(opts: Options & { root?: string }, deps: RunDeps = rea
   const seen = await step("see", () => deps.see(shared, videoPath));
 
   const stories: BuiltStory[] = await step("storify", async () => {
-    if (await checkpoint.has("storify")) return checkpoint.read("storify", BuiltStories);
+    // hear and see retry their gaps on every run, so saved stories may predate recovered text.
+    const fingerprint = createHash("sha256").update(JSON.stringify([heard.segments, seen.events])).digest("hex");
+    const current =
+      (await checkpoint.has(STORIFY_INPUT)) &&
+      (await checkpoint.read(STORIFY_INPUT, z.string())) === fingerprint;
+    if (current) return checkpoint.read("storify", BuiltStories);
+
+    await Promise.all(
+      STORY_DEPENDENT.map((name) => rm(join(workDir, name), { recursive: true, force: true })),
+    );
     const built = await deps.storify(shared, heard.segments, seen.events, durationS);
     await checkpoint.write("storify", built);
+    await checkpoint.write(STORIFY_INPUT, fingerprint);
     return built;
   });
   const research = await step("research", () => deps.research(shared, stories, selection.date));
@@ -170,9 +188,15 @@ export async function run(opts: Options & { root?: string }, deps: RunDeps = rea
       }),
     ),
   );
-  await deps.cleanupMedia(workDir);
-
   deps.log(`Done: ${outputPath} (${summarised.length} stories, $${ledger.total.toFixed(2)})`);
+  if (heard.gaps.length > 0 || seen.gaps.length > 0) {
+    deps.log(
+      `Finished with ${heard.gaps.length} audio gap(s) and ${seen.gaps.length} visual gap(s). ` +
+        "The video was kept, so run the same command again to retry them.",
+    );
+  } else {
+    await deps.cleanupMedia(workDir);
+  }
   return outputPath;
 }
 

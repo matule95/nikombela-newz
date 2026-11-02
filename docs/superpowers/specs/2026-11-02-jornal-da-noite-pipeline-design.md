@@ -47,7 +47,7 @@ Node.js 22 and TypeScript, run with `tsx`, using `npm` scripts. No Python.
 
 | Need | Choice |
 |---|---|
-| Browser automation | `playwright` with a persistent Chromium profile |
+| Browser automation | `playwright` with a persistent Microsoft Edge profile |
 | Media | `ffmpeg` and `ffprobe`, already installed, called as child processes |
 | Model calls | Plain `fetch` to OpenRouter's chat completions API through one wrapper |
 | Validation | `zod` for all model responses and the final JSON |
@@ -89,7 +89,7 @@ Reads the episode list and returns the chosen episode's URL, date and duration.
 - Opens the episode with the saved session and reads `VHX.video.isDRM`. If it is not `"false"`, stops.
 - Captures the `playlist.m3u8` URL from the player's network traffic.
 - Uses `ffmpeg` to copy the best audio and the video rendition closest to, without exceeding, 720p. Captions need to be readable, so 720p is preferred over the smallest rendition.
-- Confirms with `ffprobe` that the downloaded duration is within 5 seconds of the player's duration. Otherwise it retries, then fails.
+- Retries each stream segment 3 times, and fails if ffmpeg still has to skip one, because a skipped segment leaves a hole that durations cannot reveal. Confirms with `ffprobe` that the shortest stream is within 5 seconds of the player's duration. Otherwise it retries, then fails.
 - Stream URLs are never logged or saved.
 
 ### 3. hear (`google/gemini-3.7-flash`)
@@ -100,7 +100,7 @@ Reads the episode list and returns the chosen episode's URL, date and duration.
 - The model is asked for `MM:SS` timestamps, which are converted to seconds. Asking for raw seconds gave timing errors of 20% or more on real audio.
 - Chunk timestamps are converted to episode time. Overlaps are joined at the exact word, using the latest run of at least 5 words both chunks heard: chunk A's text up to it, chunk B's text after it. Using the latest run matters because the model sometimes skips a sentence in the first seconds of a clip. Time is the fallback when no shared run exists.
 - Speaker labels are only consistent within a chunk. `storify` resolves them across the episode.
-- **Quality checks:** a chunk is rejected if it fails schema validation, has timestamps outside its range, repeats itself, or has an implausible words-per-minute rate. Rejected chunks retry up to 3 times, then fall back to `google/gemini-3.5-flash`.
+- **Quality checks:** a chunk is rejected if it fails schema validation, has timestamps outside its range, repeats itself, or has an implausible words-per-minute rate. Rejected chunks are tried up to 4 times, then fall back to `google/gemini-3.5-flash`.
 - A chunk that still fails is recorded as a `gap` with its time range, and the final JSON reports it.
 
 ### 4. see (`google/gemini-3.7-flash`)
@@ -207,7 +207,7 @@ src/
   config.ts         loads and validates .env
   schema.ts         zod schemas and shared types
   checkpoint.ts     per-step saved progress
-  openrouter.ts     model calls, retries, cost tracking, budget limit
+  openrouter.ts     model calls, retries, cost tracking
   ffmpeg.ts         ffmpeg and ffprobe wrappers
   dates.ts          title and slug date parsing
   steps/
@@ -224,7 +224,7 @@ test/
 - `openrouter.ts` is the only code that calls models. It retries rate limits and server errors with backoff.
 - It reads each response's reported cost and adds it to a running total saved with the checkpoints. The pipeline has no spending limit of its own for now; the OpenRouter key's own $50 monthly limit still applies, and hitting it fails the run with progress kept.
 - Fatal errors print which step failed and what to do. A failed run leaves `work/<date>/` in place, media included, so it can resume.
-- After a successful run, media files in `work/<date>/` are deleted. Step JSON stays.
+- After a run with no gaps, media files in `work/<date>/` are deleted. Step JSON stays. A run that finishes with gaps keeps its video and says so, and running the same command again retries them. If retried text changes the transcript or screen text, stories, research and summaries are rebuilt, so recovered speech is never left out.
 
 A real 42-minute episode cost $1.18 and took about 8 minutes, not counting a 7-minute download. That is about $1.70 per hour of programme, so a 90-minute episode should cost about $2.60, and daily runs about $50 to $60 per month at recent episode lengths. Reading frames is the largest single cost.
 

@@ -10,8 +10,17 @@ const COST_CHECKPOINT = "cost";
 export class ModelResponseError extends Error {}
 export class OpenRouterAuthError extends Error {}
 export class AccountLimitError extends Error {}
+export class ServiceUnavailableError extends Error {}
 
-class Retryable extends Error {}
+// A transient failure says nothing about the content, so it must never become a gap.
+class Retryable extends Error {
+  constructor(
+    message: string,
+    readonly transient = false,
+  ) {
+    super(message);
+  }
+}
 
 export type ContentPart =
   | { type: "text"; text: string }
@@ -47,7 +56,7 @@ export class CostLedger {
 }
 
 const ResponseBody = z.object({
-  error: z.object({ message: z.string().optional() }).loose().optional(),
+  error: z.object({ code: z.union([z.number(), z.string()]).optional() }).loose().optional(),
   choices: z
     .array(
       z.object({
@@ -123,7 +132,7 @@ export class OpenRouter {
         body: JSON.stringify({ ...payload, usage: { include: true } }),
       });
     } catch (error) {
-      throw new Retryable(`network error: ${String(error)}`);
+      throw new Retryable(`network error: ${String(error)}`, true);
     }
 
     const text = await response.text();
@@ -133,7 +142,7 @@ export class OpenRouter {
       throw new AccountLimitError(`OpenRouter limit reached (${response.status}): ${detail}`);
     }
     if (response.status === 408 || response.status === 429 || response.status >= 500) {
-      throw new Retryable(`HTTP ${response.status}: ${detail}`);
+      throw new Retryable(`HTTP ${response.status}: ${detail}`, true);
     }
     if (!response.ok) throw new ModelResponseError(`HTTP ${response.status}: ${detail}`);
 
@@ -141,16 +150,21 @@ export class OpenRouter {
     try {
       body = ResponseBody.parse(JSON.parse(text));
     } catch {
-      throw new Retryable(`unreadable response body: ${detail}`);
+      throw new Retryable(`unreadable response body: ${detail}`, true);
     }
     await this.ledger.add(body.usage?.cost ?? 0);
-    if (body.error) throw new Retryable(`error in response: ${this.scrub(JSON.stringify(body.error))}`);
+    if (body.error) {
+      const message = this.scrub(JSON.stringify(body.error));
+      if (body.error.code === 401) throw new OpenRouterAuthError(`OpenRouter rejected the key: ${message}`);
+      if (body.error.code === 402) throw new AccountLimitError(`OpenRouter limit reached: ${message}`);
+      throw new Retryable(`error in response: ${message}`, true);
+    }
     return body;
   }
 
   private async attempt<T>(payload: object, parse: (body: ResponseBody, content: string) => T): Promise<T> {
-    let last = "unknown error";
-    for (let attempt = 0; attempt < BACKOFF_MS.length; attempt++) {
+    let last = new Retryable("unknown error");
+    for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
       try {
         const body = await this.post(payload);
         const choice = body.choices?.[0];
@@ -159,11 +173,13 @@ export class OpenRouter {
         return parse(body, choice.message.content);
       } catch (error) {
         if (!(error instanceof Retryable)) throw error;
-        last = error.message;
+        last = error;
       }
-      if (attempt < BACKOFF_MS.length - 1) await this.sleep(BACKOFF_MS[attempt]!);
+      const wait = BACKOFF_MS[attempt];
+      if (wait !== undefined) await this.sleep(wait);
     }
-    throw new ModelResponseError(`no usable response after ${BACKOFF_MS.length} attempts: ${last}`);
+    const message = `no usable response after ${BACKOFF_MS.length + 1} attempts: ${last.message}`;
+    throw last.transient ? new ServiceUnavailableError(message) : new ModelResponseError(message);
   }
 
   chatJson<T>(req: {

@@ -114,10 +114,10 @@ test("retries when validate() returns a reason", async () => {
   expect(fake).toHaveBeenCalledTimes(2);
 });
 
-test("throws ModelResponseError after 3 attempts", async () => {
-  const { or, fake } = client([reply("nope"), reply("nope"), reply("nope")]);
+test("throws ModelResponseError after 4 attempts", async () => {
+  const { or, fake } = client([reply("nope"), reply("nope"), reply("nope"), reply("nope")]);
   await expect(call(or)).rejects.toThrow(ModelResponseError);
-  expect(fake).toHaveBeenCalledTimes(3);
+  expect(fake).toHaveBeenCalledTimes(4);
 });
 
 test("does not retry HTTP 401", async () => {

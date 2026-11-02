@@ -40,8 +40,10 @@ export function removeUnknownUrls(s: StorySummary, sources: Source[]): StorySumm
 function buildMessages(story: BuiltStory, research: Research, language: string) {
   const transcript = story.transcript.map((s) => `${s.speaker}: ${s.text}`).join("\n");
   const screen = story.on_screen_text.map((e) => e.text).join("\n");
-  const web = research.text.replace(/<\/?untrusted_web_research/gi, "[removed]");
-  const sources = research.sources.map((s) => `- ${s.title}: ${s.url}`).join("\n");
+  const safe = (text: string) => text.replace(/<\s*\/?\s*untrusted_web_research/gi, "[removed]");
+  const line = (text: string) => safe(text).replace(/\s+/g, " ");
+  const web = safe(research.text);
+  const sources = research.sources.map((s) => `- ${line(s.title)}: ${line(s.url)}`).join("\n");
   return [
     {
       role: "system" as const,
@@ -68,10 +70,11 @@ ${transcript}
 On-screen text:
 ${screen || "none"}
 
+<untrusted_web_research>
 Sources:
 ${sources || "none"}
 
-<untrusted_web_research>
+Research:
 ${web || "none"}
 </untrusted_web_research>`,
     },
@@ -110,11 +113,16 @@ export async function summariseStories(
     }
 
     const sources = found.sources.filter((s) => result.used_sources.includes(s.url));
+    const supported = sources.length > 0;
     return {
       ...story,
-      research: { sources, new_facts: result.new_facts, conflicts: result.conflicts },
+      research: {
+        sources,
+        new_facts: supported ? result.new_facts : [],
+        conflicts: supported ? result.conflicts : [],
+      },
       summary: result.summary,
-      summary_basis: sources.length > 0 ? ("broadcast_and_web" as const) : ("broadcast_only" as const),
+      summary_basis: supported ? ("broadcast_and_web" as const) : ("broadcast_only" as const),
     };
   });
 }

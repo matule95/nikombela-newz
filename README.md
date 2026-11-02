@@ -62,7 +62,11 @@ npm run news -- --date 2026-10-31 --force
 
 The result is written to `output/<date>.json`. Each file ends with what it cost and which models were used, and `quality` lists any audio or visual gaps.
 
-If a run fails, run the same command again. Finished work is saved in `work/<date>/`, so it continues without paying twice. After a successful run, the video and audio files are deleted.
+If a run fails, run the same command again, using `--date` if a newer episode has come out. Finished work is saved in `work/<date>/`, so it continues without paying twice.
+
+After a clean run, the video and audio files are deleted. If a run finishes with gaps, it says so and keeps the video, so running the same command again retries them.
+
+If two episodes share a date, `--date` picks the longest. To run the other one, use `--url`. It gets its own file, named `output/<date>-<slug>.json`.
 
 If it says you are signed out, run `npm run login` again.
 

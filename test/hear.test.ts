@@ -100,11 +100,13 @@ test("a failed chunk tries the fallback model", async () => {
 });
 
 test("a chunk failing both models becomes a gap with its time range", async () => {
-  const or = fakeOr(async () => {
-    throw new ModelResponseError("bad");
+  const or = fakeOr(async (req) => {
+    if (JSON.stringify(req).includes("QkFE")) throw new ModelResponseError("bad");
+    return { segments: [] };
   });
-  const { gaps } = await hear({ or, config, checkpoint, loadAudio }, "v.mp4", 100);
-  expect(gaps).toEqual([{ start_s: 0, end_s: 100, reason: expect.stringContaining("bad") }]);
+  const audio = async (c: { index: number }) => (c.index === 0 ? "QkFE" : "QUJD");
+  const { gaps } = await hear({ or, config, checkpoint, loadAudio: audio }, "v.mp4", 200);
+  expect(gaps).toEqual([{ start_s: 0, end_s: 120, reason: expect.stringContaining("bad") }]);
 });
 
 test("completed chunks are not resent on rerun", async () => {

@@ -41,7 +41,7 @@ export function dedupeEvents(events: OnScreenEvent[]): OnScreenEvent[] {
   return [...events]
     .sort((a, b) => a.t - b.t)
     .filter((event) => {
-      const key = `${event.kind}|${event.text}`;
+      const key = [event.kind, event.text, event.name, event.role].join("|");
       const previous = lastSeen.get(key);
       lastSeen.set(key, event.t);
       return previous === undefined || event.t - previous >= MERGE_WINDOW_S;

@@ -10,6 +10,8 @@ export interface Selection {
   date: string;
   dateConfidence: "high" | "low";
   alternatives: string[];
+  // A shorter episode on a shared date, which needs its own files.
+  secondary?: boolean;
 }
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -89,12 +91,17 @@ export function selectByUrl(
   url: string,
   seasonYear: number,
 ): Selection | null {
-  const found = resolveDates(listings, seasonYear).find((r) => r.listing.url === url);
+  const resolved = resolveDates(listings, seasonYear);
+  const found = resolved.find((r) => r.listing.url === url);
   if (!found) return null;
+  const longest = resolved
+    .filter((r) => r.date === found.date)
+    .reduce((a, b) => (b.listing.durationS > a.listing.durationS ? b : a));
   return {
     listing: found.listing,
     date: found.date,
     dateConfidence: found.confidence,
     alternatives: [],
+    secondary: longest !== found,
   };
 }

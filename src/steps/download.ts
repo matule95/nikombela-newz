@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Page } from "playwright";
 import { assertSignedIn, SignedOutError } from "../browser.js";
 import type { Selection } from "../dates.js";
-import { downloadHls, probeDurationS, selectRenditions } from "../ffmpeg.js";
+import { downloadHls, probeShortestStreamS, selectRenditions } from "../ffmpeg.js";
 
 const PLAYER_TIMEOUT_MS = 60_000;
 
@@ -26,7 +26,7 @@ export async function ensureVideo(
   workDir: string,
   expectedS: number,
   fetchTo: (partPath: string) => Promise<void>,
-  probe: (path: string) => Promise<number> = probeDurationS,
+  probe: (path: string) => Promise<number> = probeShortestStreamS,
 ): Promise<{ videoPath: string; durationS: number }> {
   const videoPath = join(workDir, "video.mp4");
   const partPath = join(workDir, "video.part.mp4");

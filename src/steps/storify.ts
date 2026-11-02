@@ -99,10 +99,15 @@ export function assignSegments(
   return built;
 }
 
+function screenText(e: OnScreenEvent): string {
+  const extras = [e.name, e.role].filter((part) => part && !e.text.includes(part));
+  return [e.text, ...extras].filter(Boolean).join(" | ");
+}
+
 export function buildTimeline(segments: Segment[], events: OnScreenEvent[]): string {
   const lines = [
     ...segments.map((s) => ({ t: s.start_s, line: `[${s.start_s}s] ${s.speaker}: ${s.text}` })),
-    ...events.map((e) => ({ t: e.t, line: `[${e.t}s] ON SCREEN ${e.kind}: ${e.text}` })),
+    ...events.map((e) => ({ t: e.t, line: `[${e.t}s] ON SCREEN ${e.kind}: ${screenText(e)}` })),
   ];
   return lines
     .sort((a, b) => a.t - b.t)

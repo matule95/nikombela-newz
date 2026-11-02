@@ -13,6 +13,7 @@ const CHUNK_S = 120;
 const OVERLAP_S = 30;
 const ANCHOR_MIN_WORDS = 5;
 const ANCHOR_MARGIN_S = 20;
+const ANCHOR_MAX_DRIFT_S = 15;
 const MAX_WORDS_PER_MINUTE = 260;
 const REPEAT_WORDS = 6;
 const REPEAT_LIMIT = 5;
@@ -47,20 +48,23 @@ const Stamp = z
 
 // Gemini's timestamps drift badly when asked for raw seconds (480 for the end of a 600s clip)
 // but stay within seconds of the truth as MM:SS.
-export const ModelChunk = z.object({
-  segments: z.array(
-    z
-      .object({
-        start: Stamp,
-        end: Stamp,
-        speaker: z.string(),
-        language: z.string().default("pt"),
-        text: z.string(),
-        uncertain: z.boolean().default(false),
-      })
-      .transform(({ start, end, ...rest }) => ({ start_s: start, end_s: end, ...rest })),
-  ),
-});
+export const ModelChunk = z.preprocess(
+  (value) => (Array.isArray(value) && value.length === 0 ? { segments: [] } : value),
+  z.object({
+    segments: z.array(
+      z
+        .object({
+          start: Stamp,
+          end: Stamp,
+          speaker: z.string(),
+          language: z.string().default("pt"),
+          text: z.string(),
+          uncertain: z.boolean().default(false),
+        })
+        .transform(({ start, end, ...rest }) => ({ start_s: start, end_s: end, ...rest })),
+    ),
+  }),
+);
 
 const buildPrompt = (lengthS: number) => `Transcribe this audio from a Mozambican television news programme, verbatim. The file is exactly ${mmss(lengthS)} long.
 
@@ -71,7 +75,7 @@ Rules:
 - speaker is a consistent label within this clip, such as "Speaker 1". Use a real name only if someone says it.
 - language is an ISO 639-1 code where possible, such as "pt". Use "und" if you cannot tell.
 - Set uncertain to true when you cannot hear or transcribe the speech reliably, including speech in a local language you cannot follow. Never guess.
-- Do not transcribe music or jingles. If the clip has no speech, return an empty list.
+- Do not transcribe music or jingles. If the clip has no speech, return {"segments":[]}.
 
 Return only JSON: {"segments":[{"start":"00:00","end":"00:00","speaker":"","language":"","text":"","uncertain":false}]}`;
 
@@ -124,6 +128,11 @@ function tokens(segments: Segment[], include: (s: Segment) => boolean): Token[] 
   });
 }
 
+// A phrase repeated later in the programme must not pass for the same moment.
+function closeInTime(a: Segment, b: Segment): boolean {
+  return Math.max(a.start_s, b.start_s) - Math.min(a.end_s, b.end_s) <= ANCHOR_MAX_DRIFT_S;
+}
+
 // The two chunks heard the same audio in their overlap, so a run of shared words marks one
 // moment in both, even when their clocks disagree by several seconds. The latest run wins,
 // because the model sometimes skips a sentence in the first seconds of a clip.
@@ -142,7 +151,8 @@ function findAnchor(
     for (let j = 1; j <= right.length; j++) {
       if (left[i - 1]!.word !== right[j - 1]!.word) continue;
       next[j] = row[j - 1]! + 1;
-      if (next[j]! >= ANCHOR_MIN_WORDS) best = { leftEnd: i - 1, rightEnd: j - 1 };
+      const close = closeInTime(a[left[i - 1]!.segment]!, b[right[j - 1]!.segment]!);
+      if (next[j]! >= ANCHOR_MIN_WORDS && close) best = { leftEnd: i - 1, rightEnd: j - 1 };
     }
     row = next;
   }
@@ -197,11 +207,16 @@ export function stitch(
       b.first = rest ? anchor.right.segment : anchor.right.segment + 1;
       continue;
     }
+    // No shared words, so cut by time, but only drop what the other chunk actually has.
     const boundary = a.chunk.endS - overlapS / 2;
     const middle = (s: Segment) => (s.start_s + s.end_s) / 2;
-    a.last = Math.min(a.last, a.segments.findLastIndex((s) => middle(s) < boundary));
-    b.first = Math.max(b.segments.findIndex((s) => middle(s) >= boundary), 0);
-    if (!b.segments.some((s) => middle(s) >= boundary)) b.first = b.segments.length;
+    const nextInB = b.segments.find((s) => middle(s) >= boundary);
+    const lastInA = a.segments[a.last];
+    const cutA = Math.max(boundary, nextInB ? middle(nextInB) : Infinity);
+    const cutB = Math.min(boundary, lastInA ? lastInA.end_s : -Infinity);
+    a.last = a.segments.findLastIndex((s) => middle(s) < cutA);
+    const firstInB = b.segments.findIndex((s) => middle(s) >= cutB);
+    b.first = firstInB === -1 ? b.segments.length : firstInB;
   }
 
   return parts.flatMap((p) => p.segments.slice(p.first, p.last + 1));
@@ -273,8 +288,7 @@ export async function hear(
     }
   });
 
-  return {
-    segments: stitch(results.filter((r) => r !== null)),
-    gaps: gaps.sort((a, b) => a.start_s - b.start_s),
-  };
+  const heard = results.filter((r) => r !== null);
+  if (heard.length === 0) throw new Error(`Every chunk failed to transcribe: ${gaps[0]?.reason}`);
+  return { segments: stitch(heard), gaps: gaps.sort((a, b) => a.start_s - b.start_s) };
 }

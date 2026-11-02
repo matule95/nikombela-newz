@@ -1,0 +1,31 @@
+export interface Config {
+  openrouterApiKey: string;
+  summaryLanguage: string;
+  models: {
+    hear: string;
+    hearFallback: string;
+    see: string;
+    storify: string;
+    research: string;
+    summarise: string;
+  };
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const openrouterApiKey = env.OPENROUTER_API_KEY?.trim();
+  if (!openrouterApiKey) {
+    throw new Error("OPENROUTER_API_KEY is not set. Add it to .env (see .env.example).");
+  }
+  return {
+    openrouterApiKey,
+    summaryLanguage: env.SUMMARY_LANGUAGE?.trim() || "English",
+    models: {
+      hear: env.MODEL_HEAR || "google/gemini-3.7-flash",
+      hearFallback: env.MODEL_HEAR_FALLBACK || "google/gemini-3.5-flash",
+      see: env.MODEL_SEE || "google/gemini-3.7-flash",
+      storify: env.MODEL_STORIFY || "anthropic/claude-sonnet-5.5",
+      research: env.MODEL_RESEARCH || "perplexity/sonar",
+      summarise: env.MODEL_SUMMARISE || "anthropic/claude-sonnet-5.5",
+    },
+  };
+}

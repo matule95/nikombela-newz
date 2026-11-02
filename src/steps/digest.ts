@@ -11,6 +11,10 @@ const MAX_KEY_POINTS = 5;
 const MAX_POINT_WORDS = 30;
 const MAX_BRIEF_WORDS = 40;
 
+const Line = z
+  .union([z.string(), z.record(z.string(), z.unknown())])
+  .transform((value) => (typeof value === "string" ? value : Object.values(value).join(" — ")));
+
 // A missing detail shouldn't cost a story, so only the two fields it can't do without are required.
 export const Draft = z.object({
   in_brief: z.string(),
@@ -18,8 +22,8 @@ export const Draft = z.object({
   who: z
     .array(z.object({ name: z.string(), role: z.string().default(""), said: z.string().default("") }))
     .default([]),
-  where: z.array(z.string()).default([]),
-  numbers: z.array(z.string()).default([]),
+  where: z.array(Line).default([]),
+  numbers: z.array(Line).default([]),
   quote: z.object({ speaker: z.string(), text: z.string() }).nullish().default(null),
   why_it_matters: z.string().nullish().default(null),
   what_next: z.string().nullish().default(null),
@@ -83,12 +87,14 @@ function buildMessages(story: Story, language: string) {
 
 Use only what is in the material you are given. Keep every important name, place, figure and date.
 
-Return only JSON with these fields:
+Return only JSON: {"in_brief":"","key_points":[""],"who":[{"name":"","role":"","said":""}],"where":[""],"numbers":[""],"quote":{"speaker":"","text":""},"why_it_matters":"","what_next":""}
+
+The fields:
 - in_brief: the story in one sentence of at most 25 words.
 - key_points: 1 to ${MAX_KEY_POINTS} points of at most 20 words each, most important first. Each must add new information.
 - who: people who matter in the story, each with name, role and said. Use names and roles exactly as listed under People. "said" is one short sentence on their position, in your own words.
 - where: places involved.
-- numbers: figures, amounts and dates, each with what it measures.
+- numbers: figures, amounts and dates. Each is one short string saying what it measures, such as "3 voos semanais".
 - quote: the single most telling quote, or null. Copy text exactly as spoken, in the language it was spoken, from one speaker's lines in the transcript, and give that speaker's name. Never translate or tidy a quote.
 - why_it_matters: one sentence, or null if the material does not support it.
 - what_next: what is due to happen next, or null if the material does not say.

@@ -97,6 +97,19 @@ test("a person the model gave no role takes it from the story", () => {
   expect(buildDigestStory(story, parsed).who[0]).toEqual({ name: "Ana Silva", role: "Directora", said: "" });
 });
 
+test("a number given as an object becomes one line of text", () => {
+  const parsed = Draft.parse({ ...draft, numbers: [{ value: "3", what: "voos semanais" }] });
+  expect(parsed.numbers).toEqual(["3 — voos semanais"]);
+});
+
+test("the prompt shows the exact JSON format", async () => {
+  const or = fakeOr(async () => draft);
+  await run(or, [story]);
+  const text = JSON.stringify(or.chatJson.mock.calls[0]![0].messages);
+  expect(text).toContain("Return only JSON:");
+  expect(text).toContain('\\"numbers\\":[\\"\\"]');
+});
+
 test("details the model leaves out don't fail the story", () => {
   const parsed = Draft.parse({ in_brief: draft.in_brief, key_points: draft.key_points });
   expect(parsed).toMatchObject({ who: [], where: [], numbers: [], quote: null, why_it_matters: null, what_next: null });

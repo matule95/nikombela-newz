@@ -1,10 +1,16 @@
 import { spawn } from "node:child_process";
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 const FRAME_SPACING_S = 4;
 const MAX_VIDEO_HEIGHT = 720;
 const SEGMENT_RETRIES = 3;
+// The white caption area, leaving out the on-screen clock at the right.
+const CAPTION_BAND = "crop=iw*0.86:ih*0.1:0:ih*0.845";
+const SIGNATURE_WIDTH = 64;
+const SIGNATURE_HEIGHT = 8;
+const BAND_CHANGE_THRESHOLD = 8;
+const REGULAR_CHECK_FRAMES = 5;
 const REFERER = "Referer: https://embed.vhx.tv/\r\n";
 
 export interface Chunk {
@@ -89,15 +95,57 @@ export function frameTime(filename: string): number {
   return Number.parseInt(filename, 10) * FRAME_SPACING_S;
 }
 
-export async function extractFrames(videoPath: string, dir: string): Promise<Frame[]> {
-  await mkdir(dir, { recursive: true });
-  await run("ffmpeg", [
+function writeFrames(videoPath: string, dir: string, filter: string): Promise<string> {
+  return run("ffmpeg", [
     "-hide_banner", "-loglevel", "error", "-y", "-i", videoPath,
-    "-vf", `fps=1/${FRAME_SPACING_S},mpdecimate,scale=1280:-2`,
+    "-vf", `fps=1/${FRAME_SPACING_S},${filter}`,
     "-fps_mode", "vfr", "-frame_pts", "1", "-q:v", "3", join(dir, "%06d.jpg"),
   ]);
-  const files = (await readdir(dir)).filter((f) => f.endsWith(".jpg")).sort();
-  return files.map((f) => ({ t: frameTime(f), path: join(dir, f) }));
+}
+
+const jpgs = async (dir: string) => (await readdir(dir)).filter((f) => f.endsWith(".jpg")).sort();
+
+async function bandSignatures(videoPath: string, rawPath: string): Promise<Uint8Array[]> {
+  await run("ffmpeg", [
+    "-hide_banner", "-loglevel", "error", "-y", "-i", videoPath,
+    "-vf", `fps=1/${FRAME_SPACING_S},${CAPTION_BAND},scale=${SIGNATURE_WIDTH}:${SIGNATURE_HEIGHT},format=gray`,
+    "-f", "rawvideo", rawPath,
+  ]);
+  const raw = await readFile(rawPath);
+  await rm(rawPath);
+  const size = SIGNATURE_WIDTH * SIGNATURE_HEIGHT;
+  return Array.from({ length: Math.floor(raw.length / size) }, (_, i) => raw.subarray(i * size, (i + 1) * size));
+}
+
+// Footage moves all the time but captions rarely change, so decide on a tiny picture of the
+// band alone. The regular check catches full-screen graphics, which have no band to change.
+export function selectCaptionChanges(signatures: Uint8Array[]): number[] {
+  const kept: number[] = [];
+  signatures.forEach((signature, i) => {
+    const last = kept.at(-1);
+    if (last === undefined || i - last >= REGULAR_CHECK_FRAMES) return void kept.push(i);
+    const previous = signatures[last]!;
+    const total = signature.reduce((sum, value, p) => sum + Math.abs(value - previous[p]!), 0);
+    if (total / signature.length > BAND_CHANGE_THRESHOLD) kept.push(i);
+  });
+  return kept;
+}
+
+export async function extractFrames(
+  videoPath: string,
+  dir: string,
+  opts: { captionBand?: boolean } = {},
+): Promise<Frame[]> {
+  await mkdir(dir, { recursive: true });
+  if (opts.captionBand) {
+    await writeFrames(videoPath, dir, "scale=1280:-2");
+    const keep = new Set(selectCaptionChanges(await bandSignatures(videoPath, `${dir}.band`)));
+    const files = await jpgs(dir);
+    await Promise.all(files.filter((_, i) => !keep.has(i)).map((f) => rm(join(dir, f))));
+  } else {
+    await writeFrames(videoPath, dir, "mpdecimate,scale=1280:-2");
+  }
+  return (await jpgs(dir)).map((f) => ({ t: frameTime(f), path: join(dir, f) }));
 }
 
 function attribute(line: string, name: string): string | undefined {

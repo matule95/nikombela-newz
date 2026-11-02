@@ -1,6 +1,7 @@
 export interface Config {
   openrouterApiKey: string;
   summaryLanguage: string;
+  frameFilter: "all" | "caption-band";
   models: {
     hear: string;
     hearFallback: string;
@@ -17,8 +18,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!openrouterApiKey) {
     throw new Error("OPENROUTER_API_KEY is not set. Add it to .env (see .env.example).");
   }
+  const frameFilter = env.FRAME_FILTER?.trim() || "all";
+  if (frameFilter !== "all" && frameFilter !== "caption-band") {
+    throw new Error("FRAME_FILTER must be all or caption-band.");
+  }
   return {
     openrouterApiKey,
+    frameFilter,
     summaryLanguage: env.SUMMARY_LANGUAGE?.trim() || "Portuguese, as written in Mozambique",
     models: {
       hear: env.MODEL_HEAR || "google/gemini-3.7-flash",

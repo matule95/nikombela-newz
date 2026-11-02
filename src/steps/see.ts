@@ -69,7 +69,9 @@ export async function see(
   deps: SeeDeps,
   videoPath: string,
 ): Promise<{ events: OnScreenEvent[]; gaps: Gap[] }> {
-  const loadFrames = deps.loadFrames ?? (() => extractFrames(videoPath, join(dirname(videoPath), "frames")));
+  const captionBand = deps.config.frameFilter === "caption-band";
+  const loadFrames =
+    deps.loadFrames ?? (() => extractFrames(videoPath, join(dirname(videoPath), "frames"), { captionBand }));
   const gaps: Gap[] = [];
 
   const results = await mapLimit(batchFrames(await loadFrames()), CONCURRENCY, async (batch, index) => {

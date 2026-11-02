@@ -34,6 +34,7 @@ export interface Options {
   url?: string;
   force: boolean;
   digestOnly?: boolean;
+  root?: string;
 }
 
 export function parseArgs(argv: string[]): Options {
@@ -44,9 +45,10 @@ export function parseArgs(argv: string[]): Options {
       url: { type: "string" },
       force: { type: "boolean", default: false },
       "digest-only": { type: "boolean", default: false },
+      root: { type: "string" },
     },
   });
-  const { date, url, force, "digest-only": digestOnly } = values;
+  const { date, url, force, "digest-only": digestOnly, root } = values;
   if (date && url) throw new Error("Use either --date or --url, not both.");
   if (digestOnly && !date) throw new Error("A digest needs --date, such as --date 2026-10-31.");
   if (date) {
@@ -61,6 +63,7 @@ export function parseArgs(argv: string[]): Options {
     ...(date ? { date } : {}),
     ...(url ? { url } : {}),
     ...(digestOnly ? { digestOnly } : {}),
+    ...(root ? { root } : {}),
     force: force ?? false,
   };
 }
@@ -120,7 +123,7 @@ async function clearProgress(workDir: string): Promise<void> {
   await Promise.all(entries.map((name) => rm(join(workDir, name), { recursive: true, force: true })));
 }
 
-export async function run(opts: Options & { root?: string }, deps: RunDeps = realDeps): Promise<string> {
+export async function run(opts: Options, deps: RunDeps = realDeps): Promise<string> {
   const root = opts.root ?? ".";
   const config = deps.loadConfig();
 
@@ -184,10 +187,16 @@ export async function run(opts: Options & { root?: string }, deps: RunDeps = rea
     await mkdir(workDir, { recursive: true });
     return deps.download(selection, workDir);
   });
-  const heard = await step("hear", () => deps.hear(shared, videoPath, durationS));
-  const seen = await step("see", () => deps.see(shared, videoPath));
+  const paid = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+    const result = await step(name, fn);
+    deps.log(`  $${ledger.total.toFixed(2)} so far`);
+    return result;
+  };
 
-  const stories: BuiltStory[] = await step("storify", async () => {
+  const heard = await paid("hear", () => deps.hear(shared, videoPath, durationS));
+  const seen = await paid("see", () => deps.see(shared, videoPath));
+
+  const stories: BuiltStory[] = await paid("storify", async () => {
     // hear and see retry their gaps on every run, so saved stories may predate recovered text.
     const fingerprint = createHash("sha256").update(JSON.stringify([heard.segments, seen.events])).digest("hex");
     const current =
@@ -203,8 +212,8 @@ export async function run(opts: Options & { root?: string }, deps: RunDeps = rea
     await checkpoint.write(STORIFY_INPUT, fingerprint);
     return built;
   });
-  const research = await step("research", () => deps.research(shared, stories, selection.date));
-  const summarised = await step("summarise", () => deps.summarise(shared, stories, research));
+  const research = await paid("research", () => deps.research(shared, stories, selection.date));
+  const summarised = await paid("summarise", () => deps.summarise(shared, stories, research));
 
   const output = await step("output", async () => {
     const built = buildOutput({

@@ -133,4 +133,6 @@ The saved run data for an episode is not needed, only its digest file.
 
 **Automated, no spending:** evidence checks, including accents and invented phrases; verdict downgrades; event joining; candidate window and exclusions; refs validation; empty fields leaving a digest unchanged; a failed step leaving the digest byte-identical; replacing an episode's rows; rebuild order.
 
-**Real check:** load the 3 existing digests, then run 2 or 3 episodes from nearby days, at about $1.15 each. Review every accepted link and a sample of rejected ones against the stories. Measure the step's real cost, estimated at $0.05 to $0.15 per episode.
+**Real check, done on 5 episodes (28 Oct to 1 Nov 2026):** 62 stories gave 120 judged pairs, with 3 `same_event` and 17 `related` links. All 3 `same_event` links were right: the Chapo Russia trip, the Maputo fare rise and the Tete heat wave. The 12 closest rejected pairs were correctly rejected. The step cost $0.00 to $0.03 per episode, about $0.02 on average, so the 0.45 threshold stays for now.
+
+Weak `related` links are the main thing to watch. Some are true but of little value, such as a road project and the budget sharing only "este ano". Over-caution is the other: the 29 Oct summit stayed `related` to the Chapo trip event, so it isn't in that event's timeline, although the writer mentions it through `related`.

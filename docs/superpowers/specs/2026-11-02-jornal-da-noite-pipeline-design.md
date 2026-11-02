@@ -226,7 +226,7 @@ test/
 - Fatal errors print which step failed and what to do. A failed run leaves `work/<date>/` in place, media included, so it can resume.
 - After a successful run, media files in `work/<date>/` are deleted. Step JSON stays.
 
-Estimated cost is $0.90 to $1.30 per episode, about $30 to $40 per month if run daily. This is an estimate until the first real run reports actual cost.
+A real 42-minute episode cost $1.18 and took about 8 minutes, not counting a 7-minute download. That is about $1.70 per hour of programme, so a 90-minute episode should cost about $2.60, and daily runs about $50 to $60 per month at recent episode lengths. Reading frames is the largest single cost.
 
 ## Testing
 
@@ -254,6 +254,8 @@ Estimated cost is $0.90 to $1.30 per episode, about $30 to $40 per month if run 
 Daily scheduling, a database, a user interface, batch processing of past episodes, multiple shows, translating transcripts, and publishing.
 
 ## Known risks
+
+- **OpenRouter account credit** is separate from the key limit. A run stops when the account runs out, with progress saved.
 
 - **OpenRouter audio handling** at this length is untested. Chunk size may change after the first run, without changing the design.
 - **Mozambican names and places** may be misheard. Captions correct them where shown; others remain best effort.

@@ -67,6 +67,12 @@ function resolveDates(listings: EpisodeListing[], seasonYear: number): Resolved[
   });
 }
 
+export function datesAfter(listings: EpisodeListing[], after: string | null, seasonYear: number): string[] {
+  const resolved = resolveDates(listings, seasonYear);
+  if (after === null) return resolved.slice(0, 1).map((r) => r.date);
+  return [...new Set(resolved.map((r) => r.date))].filter((date) => date > after).sort();
+}
+
 export function selectEpisode(
   listings: EpisodeListing[],
   target: string,

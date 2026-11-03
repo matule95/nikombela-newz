@@ -19,7 +19,7 @@ const CONCURRENCY = 4;
 const MAX_WRITER_STORIES = 8;
 const MAX_TIMELINE = 100;
 const MAX_TOKENS = 1_000;
-const LINKED = ["news", "sports"];
+export const LINKED = ["news", "sports"];
 
 const Written = z.object({
   context: z.string().nullish().default(null),

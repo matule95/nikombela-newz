@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { SignedOutError } from "../src/browser.js";
-import { describeFailure, parseArgs, type RunDeps, run } from "../src/cli.js";
+import { describeFailure, parseArgs, type RunDeps, run, runDaily } from "../src/cli.js";
 import { loadConfig } from "../src/config.js";
 import type { Selection } from "../src/dates.js";
 import { AccountLimitError, type CostLedger } from "../src/openrouter.js";
@@ -98,6 +98,36 @@ beforeEach(async () => {
     cleanupMedia: track("cleanup", undefined),
     log: () => {},
   };
+});
+
+test("--daily can't be combined with --date", () => {
+  expect(() => parseArgs(["--daily", "--date", "2026-10-31"])).toThrow(/daily/);
+});
+
+test("--daily works with --root", () => {
+  expect(parseArgs(["--daily", "--root", "x"])).toEqual({ daily: true, root: "x", force: false });
+});
+
+test("runDaily appends a log line and reports failure", async () => {
+  const findMissing = async () => {
+    throw new Error("Not signed in");
+  };
+  expect(await runDaily(root, { ...deps, findMissing })).toBe(false);
+  const log = readFileSync(join(root, "data", "daily.log"), "utf8").trim().split("\n");
+  expect(log).toHaveLength(1);
+  expect(log[0]).toMatch(/ failed new=- retried=- context=- rebuilt=no cost=\$0\.00 .*Not signed in/);
+});
+
+test("runDaily counts an episode with nothing to link as done", async () => {
+  await mkdir(join(root, "output"));
+  await writeFile(join(root, "output", "2026-10-30-digest.json"), JSON.stringify(digestResult));
+  expect(await runDaily(root, { ...deps, findMissing: async () => [] })).toBe(true);
+});
+
+test("runDaily runs a new episode and logs its cost", async () => {
+  expect(await runDaily(root, { ...deps, findMissing: async () => ["2026-10-31"] })).toBe(true);
+  expect(calls).toContain("digest");
+  expect(readFileSync(join(root, "data", "daily.log"), "utf8")).toMatch(/ ok new=2026-10-31 /);
 });
 
 test("steps run in spec order", async () => {

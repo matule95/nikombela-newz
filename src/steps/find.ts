@@ -1,6 +1,13 @@
 import type { Page } from "playwright";
 import { assertSignedIn } from "../browser.js";
-import { type EpisodeListing, parseDayMonth, type Selection, selectByUrl, selectEpisode } from "../dates.js";
+import {
+  datesAfter,
+  type EpisodeListing,
+  parseDayMonth,
+  type Selection,
+  selectByUrl,
+  selectEpisode,
+} from "../dates.js";
 
 const SHOW_URL = "https://www.stvplay.co.mz/jornal-da-noite";
 const MAX_PAGES = 14;
@@ -45,12 +52,29 @@ async function readPage(page: Page, url: string): Promise<EpisodeListing[]> {
   return parseListingLinks(links);
 }
 
-export async function findEpisode(page: Page, target: { date?: string; url?: string }): Promise<Selection> {
-  const listings = await readPage(page, SHOW_URL);
-  await assertSignedIn(page);
+async function readSeasonYear(page: Page): Promise<number> {
   const label = await page.locator("select.js-switch-season option[selected]").first().textContent();
   const seasonYear = Number(label?.trim());
   if (!Number.isInteger(seasonYear)) throw new Error("Could not read the season year from the show page.");
+  return seasonYear;
+}
+
+export async function findMissing(page: Page, after: string | null): Promise<string[]> {
+  const listings = await readPage(page, SHOW_URL);
+  await assertSignedIn(page);
+  const seasonYear = await readSeasonYear(page);
+  for (let n = 2; n <= MAX_PAGES && after !== null && needsMorePages(listings, after, seasonYear); n++) {
+    const more = await readPage(page, `${SHOW_URL}?html=1&page=${n}`);
+    if (more.length === 0) break;
+    listings.push(...more);
+  }
+  return datesAfter(listings, after, seasonYear);
+}
+
+export async function findEpisode(page: Page, target: { date?: string; url?: string }): Promise<Selection> {
+  const listings = await readPage(page, SHOW_URL);
+  await assertSignedIn(page);
+  const seasonYear = await readSeasonYear(page);
 
   const wanted = target.url?.split("?")[0];
   const pending = () =>

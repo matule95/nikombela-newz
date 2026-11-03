@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type EpisodeListing, parseDayMonth, selectByUrl, selectEpisode } from "../src/dates.js";
+import { datesAfter, type EpisodeListing, parseDayMonth, selectByUrl, selectEpisode } from "../src/dates.js";
 
 const BASE = "https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/";
 const ep = (title: string, slug: string, durationS = 3000): EpisodeListing => ({
@@ -85,4 +85,23 @@ test("selectByUrl finds the listing and keeps its date", () => {
 
 test("selectByUrl returns null for a URL not in the list", () => {
   expect(selectByUrl([], BASE + "31-out-2026-3", 2026)).toBeNull();
+});
+
+test("datesAfter gives unique dates, oldest first", () => {
+  const listings = [
+    ep("02 Nov 2026", "02-nov-2026"),
+    ep("01 Nov 2026", "01-nov-2026"),
+    ep("01 Nov 2026", "01-nov-2026-2"),
+    ep("31 Out 2026", "31-out-2026"),
+  ];
+  expect(datesAfter(listings, "2026-10-31", 2026)).toEqual(["2026-11-01", "2026-11-02"]);
+});
+
+test("datesAfter with no date gives only the latest", () => {
+  const listings = [ep("02 Nov 2026", "02-nov-2026"), ep("01 Nov 2026", "01-nov-2026")];
+  expect(datesAfter(listings, null, 2026)).toEqual(["2026-11-02"]);
+});
+
+test("datesAfter with nothing newer is empty", () => {
+  expect(datesAfter([ep("01 Nov 2026", "01-nov-2026")], "2026-11-01", 2026)).toEqual([]);
 });

@@ -80,7 +80,7 @@ function toStory(row: StoryRow): StoredStory {
   };
 }
 
-function daysBefore(date: string, days: number): string {
+export function daysBefore(date: string, days: number): string {
   const time = new Date(`${date}T00:00:00Z`).getTime() - days * 24 * 60 * 60 * 1000;
   return new Date(time).toISOString().slice(0, 10);
 }
@@ -96,6 +96,11 @@ export class Store {
 
   close(): void {
     this.db.close();
+  }
+
+  episodeIds(): string[] {
+    const rows = this.db.prepare("SELECT DISTINCT episode_id FROM stories ORDER BY episode_id").all();
+    return (rows as unknown as { episode_id: string }[]).map((row) => row.episode_id);
   }
 
   recentStories(beforeDate: string, windowDays: number): StoredStory[] {

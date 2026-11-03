@@ -13,6 +13,14 @@ beforeEach(async () => {
 });
 afterEach(() => store.close());
 
+const stories = (date: string) => ({ episodeId: date, date, stories: [story(date, 1), story(date, 2)] });
+
+test("episodeIds lists stored episodes in order", () => {
+  store.saveEpisode(stories("2026-11-01"));
+  store.saveEpisode(stories("2026-10-31"));
+  expect(store.episodeIds()).toEqual(["2026-10-31", "2026-11-01"]);
+});
+
 const story = (
   date: string,
   order: number,

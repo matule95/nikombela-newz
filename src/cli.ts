@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
@@ -8,21 +8,23 @@ import { z } from "zod";
 import { withBrowser } from "./browser.js";
 import { Checkpoint } from "./checkpoint.js";
 import { type Config, loadConfig } from "./config.js";
+import { daily } from "./daily.js";
 import type { Selection } from "./dates.js";
 import { readingMinutes, renderEdition, renderIndex } from "./edition.js";
 import { checkTools } from "./ffmpeg.js";
 import { AccountLimitError, CostLedger, OpenRouter } from "./openrouter.js";
 import { EpisodeDigest, EpisodeOutput, type StepCost, Story } from "./schema.js";
-import { contextEpisode } from "./steps/context.js";
+import { contextEpisode, LINKED } from "./steps/context.js";
 import { digestEpisode } from "./steps/digest.js";
 import { downloadEpisode } from "./steps/download.js";
-import { findEpisode } from "./steps/find.js";
+import { findEpisode, findMissing } from "./steps/find.js";
 import { hear } from "./steps/hear.js";
 import { buildOutput, cleanupMedia, writeOutput, writeText } from "./steps/output.js";
 import { researchStories } from "./steps/research.js";
 import { see } from "./steps/see.js";
 import { type BuiltStory, storify } from "./steps/storify.js";
 import { summariseStories } from "./steps/summarise.js";
+import { Store } from "./store.js";
 
 const SITE_HOST = "www.stvplay.co.mz";
 const KEPT_ON_FORCE = "video.mp4";
@@ -40,6 +42,7 @@ export interface Options {
   digestOnly?: boolean;
   contextOnly?: boolean;
   rebuild?: boolean;
+  daily?: boolean;
   root?: string;
 }
 
@@ -53,10 +56,14 @@ export function parseArgs(argv: string[]): Options {
       "digest-only": { type: "boolean", default: false },
       "context-only": { type: "boolean", default: false },
       rebuild: { type: "boolean", default: false },
+      daily: { type: "boolean", default: false },
       root: { type: "string" },
     },
   });
-  const { date, url, force, "digest-only": digestOnly, "context-only": contextOnly, rebuild, root } = values;
+  const { date, url, force, "digest-only": digestOnly, "context-only": contextOnly, rebuild, daily: isDaily, root } = values;
+  if (isDaily && (date || url || force || digestOnly || contextOnly || rebuild)) {
+    throw new Error("--daily takes no other options, apart from --root.");
+  }
   if (date && url) throw new Error("Use either --date or --url, not both.");
   if (digestOnly && !date) throw new Error("A digest needs --date, such as --date 2026-10-31.");
   if (rebuild && date) throw new Error("Use either --date or --rebuild, not both.");
@@ -76,6 +83,7 @@ export function parseArgs(argv: string[]): Options {
     ...(digestOnly ? { digestOnly } : {}),
     ...(contextOnly ? { contextOnly } : {}),
     ...(rebuild ? { rebuild } : {}),
+    ...(isDaily ? { daily: isDaily } : {}),
     ...(root ? { root } : {}),
     force: force ?? false,
   };
@@ -135,6 +143,15 @@ export function describeFailure(error: unknown): string {
 const stepLine = (name: string, s: StepCost) =>
   `  ${name}: $${s.usd.toFixed(2)}, ${s.calls} calls, ${s.retries} retries`;
 
+async function digestIds(root: string): Promise<string[]> {
+  const outputDir = join(root, "output");
+  const names = existsSync(outputDir) ? await readdir(outputDir) : [];
+  return names
+    .filter((name) => name.endsWith(DIGEST_SUFFIX))
+    .map((name) => name.slice(0, -DIGEST_SUFFIX.length))
+    .sort();
+}
+
 async function clearProgress(workDir: string): Promise<void> {
   if (!existsSync(workDir)) return;
   const entries = (await readdir(workDir)).filter((name) => name !== KEPT_ON_FORCE);
@@ -168,18 +185,9 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const readDigest = async (id: string) =>
     EpisodeDigest.parse(JSON.parse(await readFile(digestFor(id), "utf8")));
 
-  const digestIds = async () => {
-    const outputDir = join(root, "output");
-    const names = existsSync(outputDir) ? await readdir(outputDir) : [];
-    return names
-      .filter((name) => name.endsWith(DIGEST_SUFFIX))
-      .map((name) => name.slice(0, -DIGEST_SUFFIX.length))
-      .sort();
-  };
-
   const writeIndex = async () => {
     const entries = await Promise.all(
-      (await digestIds()).map(async (id) => {
+      (await digestIds(root)).map(async (id) => {
         const digest = await readDigest(id);
         const { date, title } = digest.episode;
         return { id, date, title, stories: digest.stories.length, quick: readingMinutes(digest).quick };
@@ -218,7 +226,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   };
 
   if (opts.rebuild) {
-    const ids = await digestIds();
+    const ids = await digestIds(root);
     if (ids.length === 0) throw new Error("No digests to rebuild from. The database was left as it was.");
 
     const digests: EpisodeDigest[] = [];
@@ -382,10 +390,70 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   return outputPath;
 }
 
+export async function runDaily(
+  root: string,
+  deps: RunDeps & { findMissing: (after: string | null) => Promise<string[]> },
+): Promise<boolean> {
+  const dbPath = join(root, "data", "news.db");
+  const read = async (name: string) => JSON.parse(await readFile(join(root, "output", name), "utf8"));
+  const storedEpisodes = () => {
+    const store = new Store(dbPath);
+    try {
+      return store.episodeIds();
+    } finally {
+      store.close();
+    }
+  };
+  const result = await daily({
+    today: new Date().toISOString().slice(0, 10),
+    digestIds: () => digestIds(root),
+    storedEpisodes,
+    keptVideo: (id) => existsSync(join(root, "work", id, KEPT_ON_FORCE)),
+    needsContext: async (id) => {
+      const digest = EpisodeDigest.parse(await read(`${id}${DIGEST_SUFFIX}`));
+      return digest.stories.some((s) => LINKED.includes(s.category));
+    },
+    findMissing: deps.findMissing,
+    runEpisode: async (date) => void (await run({ date, force: false, root }, deps)),
+    applyContext: async (id) => void (await run({ date: id, contextOnly: true, force: false, root }, deps)),
+    rebuild: async () => void (await run({ contextOnly: true, rebuild: true, force: false, root }, deps)),
+    describe: describeFailure,
+    log: deps.log,
+  });
+
+  const costOf = async (id: string) => {
+    const full = await read(`${id}.json`);
+    const digest = await read(`${id}${DIGEST_SUFFIX}`);
+    return full.run.cost_usd + digest.run.cost_usd + digest.run.context_cost_usd;
+  };
+  const costs = await Promise.all([...result.added, ...result.retried].map(costOf));
+  const listed = (ids: string[]) => ids.join(",") || "-";
+  const line = [
+    new Date().toISOString(),
+    result.ok ? "ok" : "failed",
+    `new=${listed(result.added)}`,
+    `retried=${listed(result.retried)}`,
+    `context=${listed(result.caughtUp)}`,
+    `rebuilt=${result.rebuilt ? "yes" : "no"}`,
+    `cost=$${costs.reduce((sum, cost) => sum + cost, 0).toFixed(2)}`,
+    ...result.errors.map((error) => error.replace(/\s+/g, " ")),
+  ].join(" ");
+  await mkdir(join(root, "data"), { recursive: true });
+  await appendFile(join(root, "data", "daily.log"), `${line}\n`);
+  deps.log(line);
+  return result.ok;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (existsSync(".env")) process.loadEnvFile(".env");
   try {
-    await run(parseArgs(process.argv.slice(2)));
+    const opts = parseArgs(process.argv.slice(2));
+    if (opts.daily) {
+      const search = (after: string | null) => withBrowser((page) => findMissing(page, after));
+      if (!(await runDaily(opts.root ?? ".", { ...realDeps, findMissing: search }))) process.exitCode = 1;
+    } else {
+      await run(opts);
+    }
   } catch (error) {
     console.error(describeFailure(error));
     process.exitCode = 1;

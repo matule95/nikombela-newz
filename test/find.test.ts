@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
-import { needsMorePages, parseListingLinks } from "../src/steps/find.js";
+import type { Page } from "playwright";
+import { expect, test, vi } from "vitest";
+import { findMissing, needsMorePages, parseListingLinks } from "../src/steps/find.js";
 
 const fixture = JSON.parse(
   readFileSync(new URL("./fixtures/listing-links.json", import.meta.url), "utf8"),
@@ -55,4 +56,35 @@ test("needsMorePages stops once an older entry is seen", () => {
 test("needsMorePages continues when the last entry is on the target date", () => {
   const listings = parseListingLinks(fixture);
   expect(needsMorePages(listings, "2026-10-30", 2026)).toBe(true);
+});
+
+const episode = (slug: string, title: string) => [
+  { href: `https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/${slug}`, text: title },
+  { href: `https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/${slug}`, text: "50:00" },
+];
+
+function fakePage(pages: { href: string; text: string }[][]) {
+  let current = -1;
+  const goto = vi.fn(async () => void current++);
+  const page = {
+    goto,
+    $$eval: async () => pages[current] ?? [],
+    locator: () => ({ count: async () => 0, first: () => ({ textContent: async () => "2026" }) }),
+  };
+  return { page: page as unknown as Page, goto };
+}
+
+test("findMissing reads more pages until it passes the date", async () => {
+  const { page, goto } = fakePage([
+    [...episode("01-nov-2026", "01 Nov 2026"), ...episode("31-out-2026", "31 Out 2026")],
+    [...episode("30-out-2026", "30 Out 2026"), ...episode("29-out-2026", "29 Out 2026")],
+  ]);
+  expect(await findMissing(page, "2026-10-30")).toEqual(["2026-10-31", "2026-11-01"]);
+  expect(goto).toHaveBeenCalledTimes(2);
+});
+
+test("findMissing with no date reads one page and gives the latest", async () => {
+  const { page, goto } = fakePage([[...episode("01-nov-2026", "01 Nov 2026")]]);
+  expect(await findMissing(page, null)).toEqual(["2026-11-01"]);
+  expect(goto).toHaveBeenCalledTimes(1);
 });

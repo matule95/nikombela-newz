@@ -11,6 +11,7 @@
     "news": "tsx src/cli.ts",
     "digest": "tsx src/cli.ts --digest-only",
     "context": "tsx src/cli.ts --context-only",
+    "daily": "tsx src/cli.ts --daily",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

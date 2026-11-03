@@ -59,7 +59,7 @@ h4 { font: 700 0.8rem/1.3 system-ui, sans-serif; color: var(--muted); margin: 16
 p { margin: 0 0 6px; }
 ul, ol { margin: 0; padding-left: 1.2rem; }
 a { color: var(--accent); }
-blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); font-style: italic; }
+blockquote { margin: 0 0 0 16px; font-style: italic; }
 article { padding: 16px 0; border-bottom: 1px solid var(--line); }
 article:target { background: var(--mark); }
 details { margin-top: 6px; font-size: 0.95rem; }

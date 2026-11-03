@@ -9,7 +9,6 @@ const MONTHS = [
 export interface IndexEntry {
   id: string;
   date: string;
-  title: string;
   stories: number;
   quick: number;
 }
@@ -66,7 +65,6 @@ article:target { background: var(--mark); }
 details { margin-top: 6px; font-size: 0.95rem; }
 summary { cursor: pointer; color: var(--muted); font: 0.85rem system-ui, sans-serif; }
 .meta, footer { color: var(--muted); font: 0.85rem/1.5 system-ui, sans-serif; }
-.changed { font-weight: 700; }
 .mark, .notice {
   background: var(--mark);
   color: var(--mark-ink);
@@ -158,7 +156,7 @@ function details(s: DigestStory): string {
 }
 
 function renderStory(s: DigestStory): string {
-  const changed = s.what_changed ? `<p class="changed">O que mudou: ${escape(s.what_changed)}</p>` : "";
+  const changed = s.what_changed ? `<p><strong>O que mudou:</strong> ${escape(s.what_changed)}</p>` : "";
   const marks = s.to_verify.map((note) => `<p class="mark">${escape(note)}</p>`).join("");
   return `<article id="h${s.order}"><h3>${escape(s.headline)}</h3><p>${escape(s.in_brief)}</p>${changed}${marks}${details(s)}</article>`;
 }
@@ -211,9 +209,9 @@ ${section("Tempo", others.filter((s) => s.category === "weather"))}
 export function renderIndex(entries: IndexEntry[]): string {
   const rows = [...entries]
     .sort((a, b) => b.id.localeCompare(a.id))
-    .map(({ id, date, title, stories, quick }) => {
+    .map(({ id, date, stories, quick }) => {
       const link = `<a href="${escape(id)}.html">${escape(longDate(date))}</a>`;
-      return `<li>${link} <span class="meta">${escape(title)} · ${plural(stories, "história", "histórias")} · ${quick} min</span></li>`;
+      return `<li>${link} <span class="meta">${plural(stories, "história", "histórias")} · ${quick} min</span></li>`;
     });
   return page(
     "Jornal da Noite: edições",

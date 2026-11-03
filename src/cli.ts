@@ -189,8 +189,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     const entries = await Promise.all(
       (await digestIds(root)).map(async (id) => {
         const digest = await readDigest(id);
-        const { date, title } = digest.episode;
-        return { id, date, title, stories: digest.stories.length, quick: readingMinutes(digest).quick };
+        return { id, date: digest.episode.date, stories: digest.stories.length, quick: readingMinutes(digest).quick };
       }),
     );
     await writeText(join(root, "output", "index.html"), renderIndex(entries));

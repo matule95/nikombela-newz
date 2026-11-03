@@ -128,7 +128,7 @@ Return only JSON: {"in_brief":"","key_points":[""],"who":[{"name":"","role":"","
 The fields:
 - in_brief: the story in one sentence of at most 25 words.
 - key_points: 1 to ${maxPoints} points of at most 20 words each, most important first. Each must add new information.
-- who: people who matter in the story, including important people who are named but don't speak, each with name, role and said. Use names and roles exactly as listed under People. For anyone else, use the name and role given in the material. "said" is ${said}, in your own words.
+- who: people who matter in the story, including important people who are named but don't speak, each with name, role and said. Use names and roles exactly as listed under People. For anyone else, use the name and role given in the material. Leave out the programme's presenters and reporters. "said" is ${said}, in your own words. For someone who doesn't speak, it is what the story says about them, and you never say that someone doesn't speak.
 - where: places involved.
 - numbers: figures, amounts and dates. Each is one short string saying what it measures, such as "3 voos semanais".
 - quote: the single most telling quote, or null. Copy text exactly as spoken, in the language it was spoken, from one speaker's lines in the transcript, and give that speaker's name. Never translate or tidy a quote.

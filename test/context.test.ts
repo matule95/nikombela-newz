@@ -292,3 +292,11 @@ test("a rerun clears stale same-episode links", async () => {
   const [today] = (await run(fakeOr(), "2026-10-31", [stale])).stories;
   expect(today?.also_in_episode).toEqual([]);
 });
+
+test("the judge prompt keeps confident for a real doubt", async () => {
+  await seed();
+  const or = fakeOr();
+  await run(or, "2026-10-31", [story(2, "Tarifa: Governo reage")]);
+  const judged = or.chatJson.mock.calls.map((c) => c[0]).find((r) => r.model === config.models.link);
+  expect(JSON.stringify(judged.messages)).toMatch(/false only if you have a real doubt/);
+});

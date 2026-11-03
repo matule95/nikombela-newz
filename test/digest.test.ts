@@ -338,3 +338,11 @@ test("a failed story stops the digest", async () => {
   });
   await expect(run(or, [story])).rejects.toThrow(ModelResponseError);
 });
+
+test("the prompt leaves out presenters and doesn't describe silence", async () => {
+  const or = fakeOr(async () => draft);
+  await run(or, [story]);
+  const text = JSON.stringify(or.chatJson.mock.calls[0]![0].messages);
+  expect(text).toContain("Leave out the programme's presenters and reporters");
+  expect(text).toContain("never say that someone doesn't speak");
+});

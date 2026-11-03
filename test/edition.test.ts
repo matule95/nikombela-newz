@@ -36,7 +36,7 @@ const digest = (stories: DigestStory[], run: Partial<EpisodeDigest["run"]> = {})
   run: { model: "m", cost_usd: 0.27, context_cost_usd: 0.02, failed_stories: [], steps: {}, generated_at: "x", ...run },
 });
 
-const entry = (id: string): IndexEntry => ({ id, date: id, title: id, stories: 10, quick: 2 });
+const entry = (id: string): IndexEntry => ({ id, date: id, stories: 10, quick: 2 });
 
 test("text is escaped", () => {
   const html = renderEdition(digest([story({ headline: `<script>alert("x")</script> & 'y'` })]));
@@ -121,6 +121,10 @@ test("headline, brief, what changed and the date mark are outside the details bl
   }
 });
 
+test("only the what-changed label is bold", () => {
+  expect(renderEdition(digest([story({ what_changed: "Mudou" })]))).toContain("<strong>O que mudou:</strong> Mudou");
+});
+
 test("stories have anchors, and history links point to them", () => {
   const ref = { date: "2026-10-30", headline: "Antes", story_ref: "2026-10-30#7" };
   const html = renderEdition(digest([story({ order: 3, timeline: [ref] })]));
@@ -176,6 +180,6 @@ test("the index lists days newest first", () => {
   expect(html.indexOf("2026-11-01.html")).toBeLessThan(html.indexOf("2026-10-31.html"));
 });
 
-test("the index escapes its text", () => {
-  expect(renderIndex([{ ...entry("2026-11-01"), title: "<b>" }])).not.toContain("<b>");
+test("the index escapes its links", () => {
+  expect(renderIndex([{ ...entry("2026-11-01"), id: '"><b>' }])).not.toContain('"><b>');
 });

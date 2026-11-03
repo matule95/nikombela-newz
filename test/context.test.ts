@@ -6,6 +6,7 @@ import { loadConfig } from "../src/config.js";
 import { ModelResponseError, type OpenRouter, ServiceUnavailableError } from "../src/openrouter.js";
 import type { DigestStory, EpisodeDigest } from "../src/schema.js";
 import { contextEpisode } from "../src/steps/context.js";
+import { sameEpisodePairs } from "../src/steps/links.js";
 import { Store } from "../src/store.js";
 
 const config = loadConfig({ OPENROUTER_API_KEY: "x" });
@@ -50,7 +51,10 @@ const writer = (refs: string[]) => ({ context: "Antes, a FEMATRO anunciou.", wha
 function fakeOr(handlers: { judge?: (req: never) => unknown; write?: (req: never) => unknown; embed?: () => never } = {}) {
   const embed = vi.fn(async ({ input }: { input: string[] }) => {
     handlers.embed?.();
-    return input.map((card) => (card.includes("Tarifa") ? [1, 0] : [0, 1]));
+    return input.map((card) => {
+      if (card.includes("Meio")) return [0.5, 0.866];
+      return card.includes("Tarifa") ? [1, 0] : [0, 1];
+    });
   });
   const chatJson = vi.fn(async (req: { model: string; messages: { content: string }[] }) => {
     const refs = [...req.messages.at(-1)!.content.matchAll(/ref="([^"]+)"/g)].map((m) => m[1]!);
@@ -238,4 +242,53 @@ test("the writer gets at most 8 event stories", async () => {
 
 test("context_cost_usd comes from costUsd", async () => {
   expect((await seed()).run.context_cost_usd).toBe(0.03);
+});
+
+test("a related link below 0.55 is stored but not shown", async () => {
+  await seed();
+  const judge = () => ({ verdicts: [{ ...same, ref: "2026-10-30#1", verdict: "related" }] });
+  const or = fakeOr({ judge });
+  const [today] = (await run(or, "2026-10-31", [story(2, "Meio transporte")])).stories;
+  expect(today).toMatchObject({ related: [], context: null });
+  expect(or.chatJson.mock.calls.some((c) => c[0].model === config.models.context)).toBe(false);
+  const store = new Store(dbPath);
+  expect(store.linksFor("2026-10-31#2")[0]?.final_verdict).toBe("related");
+  store.close();
+});
+
+test("a same_event link below 0.55 still joins the event", async () => {
+  await seed();
+  const [today] = (await run(fakeOr(), "2026-10-31", [story(2, "Meio transporte")])).stories;
+  expect(today?.timeline).toHaveLength(1);
+});
+
+test("similar stories in one episode point to each other", async () => {
+  const { stories } = await run(fakeOr(), "2026-10-30", [story(1, "Tarifa sobe"), story(2, "Análise: Tarifa")]);
+  expect(stories[0]?.also_in_episode).toEqual([
+    { date: "2026-10-30", headline: "Análise: Tarifa", story_ref: "2026-10-30#2" },
+  ]);
+  expect(stories[1]?.also_in_episode.map((e) => e.story_ref)).toEqual(["2026-10-30#1"]);
+  expect(stories[0]?.status).toBe("novo");
+});
+
+test("stories below 0.75 in one episode are not paired", () => {
+  const a = new Float32Array([1, 0]);
+  expect(sameEpisodePairs([a, new Float32Array([0.7, 0.714])])).toEqual([]);
+  expect(sameEpisodePairs([a, new Float32Array([0.8, 0.6])])).toEqual([[0, 1]]);
+});
+
+test("the judge prompt treats stages of one trip as one event", async () => {
+  await seed();
+  const or = fakeOr();
+  await run(or, "2026-10-31", [story(2, "Tarifa: Governo reage")]);
+  const judged = or.chatJson.mock.calls.map((c) => c[0]).find((r) => r.model === config.models.link);
+  expect(JSON.stringify(judged.messages)).toMatch(/stages of one trip, summit, visit or crisis/i);
+});
+
+test("a rerun clears stale same-episode links", async () => {
+  const stale = story(1, "Festival de Zalala", {
+    also_in_episode: [{ date: "2026-10-31", headline: "h", story_ref: "2026-10-31#9" }],
+  });
+  const [today] = (await run(fakeOr(), "2026-10-31", [stale])).stories;
+  expect(today?.also_in_episode).toEqual([]);
 });

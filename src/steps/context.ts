@@ -4,7 +4,15 @@ import { ModelResponseError, type OpenRouter } from "../openrouter.js";
 import { mapLimit } from "../pool.js";
 import { type DigestStory, EpisodeDigest, type StoryRefEntry } from "../schema.js";
 import { type EpisodeRecord, type LinkRecord, Store, type StoredStory } from "../store.js";
-import { buildCard, chooseEventCandidate, findCandidates, judgeStory, settleVerdict } from "./links.js";
+import {
+  buildCard,
+  chooseEventCandidate,
+  findCandidates,
+  judgeStory,
+  MIN_SHOWN_RELATED,
+  sameEpisodePairs,
+  settleVerdict,
+} from "./links.js";
 
 const WINDOW_DAYS = 60;
 const CONCURRENCY = 4;
@@ -35,6 +43,7 @@ const unlinked = (story: DigestStory): DigestStory => ({
   what_changed: null,
   timeline: [],
   related: [],
+  also_in_episode: [],
 });
 
 function buildMessages(card: string, past: StoredStory[], language: string) {
@@ -150,7 +159,10 @@ export async function contextEpisode(
       const inEvent = new Set(history.map((s) => s.ref));
       const related = [
         ...record.links
-          .filter((l) => l.finalVerdict === "related" && !inEvent.has(l.candidateRef))
+          .filter(
+            (l) =>
+              l.finalVerdict === "related" && l.similarity >= MIN_SHOWN_RELATED && !inEvent.has(l.candidateRef),
+          )
           .map((l) => candidates.find((c) => c.ref === l.candidateRef)!),
         ...others.filter((c) => c.eventId !== null && c.eventId !== chosenEvent && !inEvent.has(c.ref)),
       ].sort((a, b) => b.date.localeCompare(a.date));
@@ -179,6 +191,15 @@ export async function contextEpisode(
     }
 
     const byOrder = new Map(linked.map((l) => [l.story.order, l.story]));
+    const peer = (i: number): StoryRefEntry => ({
+      date,
+      headline: eligible[i]!.headline,
+      story_ref: `${episodeId}#${eligible[i]!.order}`,
+    });
+    for (const [a, b] of sameEpisodePairs(vectors.map((v) => new Float32Array(v)))) {
+      byOrder.get(eligible[a]!.order)!.also_in_episode.push(peer(b));
+      byOrder.get(eligible[b]!.order)!.also_in_episode.push(peer(a));
+    }
     const updated = EpisodeDigest.parse({
       ...digest,
       stories: digest.stories.map((s) => byOrder.get(s.order) ?? unlinked(s)),

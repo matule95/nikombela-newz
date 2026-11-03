@@ -6,6 +6,8 @@ import type { LinkRecord, StoredStory, Verdict } from "../store.js";
 
 const MAX_CANDIDATES = 5;
 const MIN_SIMILARITY = 0.45;
+export const MIN_SHOWN_RELATED = 0.55;
+const MIN_SAME_EPISODE = 0.75;
 const MIN_EVIDENCE_WORD = 4;
 const MAX_TOKENS = 2_000;
 const CARD_LABELS = /^(Locais|Pessoas): /gm;
@@ -32,7 +34,7 @@ const Verdicts = z.object({ verdicts: z.array(RawVerdict) });
 const PROMPT = `You decide whether news stories from a Mozambican television programme are connected. Today's story is compared with earlier stories.
 
 For each earlier story, choose one verdict:
-- same_event: the same specific event, or a direct development of it. Example: a fare rise is announced, then the government reacts to that fare rise.
+- same_event: the same specific event, or a direct development of it. Example: a fare rise is announced, then the government reacts to that fare rise. Stages of one trip, summit, visit or crisis are same_event. Example: a president's arrival, summit speech and return briefing on one trip.
 - related: the same topic or kind of problem, but a separate event. Example: water shortages in two different towns.
 - different: anything else.
 
@@ -64,6 +66,15 @@ function length(vector: Float32Array): number {
 function similarity(a: Float32Array, b: Float32Array): number {
   const dot = a.reduce((sum, value, i) => sum + value * b[i]!, 0);
   return dot / (length(a) * length(b) || 1);
+}
+
+// A debate usually follows the report it discusses, so these are the same subject twice.
+export function sameEpisodePairs(vectors: Float32Array[]): [number, number][] {
+  return vectors.flatMap((a, i) =>
+    vectors.flatMap((b, j): [number, number][] =>
+      j > i && similarity(a, b) >= MIN_SAME_EPISODE ? [[i, j]] : [],
+    ),
+  );
 }
 
 export function findCandidates(

@@ -154,3 +154,17 @@ The README covers the page, `daily` and the new fields, and lists context after 
 4. Open pages in Edge at desktop and phone width.
 5. Run `npm run daily` once. It will process any new episodes, at about $0.90 to $1.60 each.
 6. Read `run.steps` and report why the digest costs more than estimated.
+
+**Real check, done on 5 episodes (28 Oct to 1 Nov 2026):**
+
+- **Links:** after one prompt tuning pass, 4 `same_event` links: the 29 Oct summit now joins the Chapo timeline, and the fare and Tete links stayed. The model first called the summit the same event but wasn't confident, so "confident" was redefined as having no real doubt. 7 stories show related links.
+- **People:** all 10 named people are back, and labels like "Desconhecido" are gone. "Munícipe" stays on one story, because it was an on-screen caption.
+- **Date check:** only the APIEX story is flagged.
+- **Same episode:** only the 2 debate pairs are paired.
+- **Long stories:** the 4 entries grew to about 200 words each. Their main facts and positions were checked against the transcripts or web facts. Their `who` lists predate the prompt change, so 3 of them still include a presenter or reporter.
+- **Pages:** checked in Edge at 1280px and 375px, in light and dark mode, with no horizontal scroll and working links between days.
+- **Daily:** on the live site it correctly found nothing new, as 1 Nov was the latest episode. A probe confirmed the search reads the real list. On a copy, it caught up 5 episodes, and it rebuilt after a late one. A full run on a new episode is still untested.
+- **Other fields:** unchanged, apart from the 4 long stories.
+- **Cost:** $0.47 for the digests and rebuilds, plus about $0.10 for the daily check on the copy.
+
+**Why the digest costs more than estimated:** no measured call was retried, and two causes showed up. Hidden thinking is 35% to 42% of output tokens. On days with the scrolling ticker, its repeated fragments add up to 76% more input (37,617 on-screen characters against 49,176 of transcript on 1 Nov), and many belong to other stories. Only the 4 long-story calls have token data so far, so a full new episode will give the complete picture.

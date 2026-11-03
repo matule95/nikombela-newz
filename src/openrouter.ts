@@ -4,6 +4,7 @@ import type { Checkpoint } from "./checkpoint.js";
 import type { Source } from "./schema.js";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const EMBEDDINGS_ENDPOINT = "https://openrouter.ai/api/v1/embeddings";
 const BACKOFF_MS = [2_000, 8_000, 30_000];
 const COST_CHECKPOINT = "cost";
 
@@ -79,6 +80,7 @@ const ResponseBody = z.object({
     )
     .optional(),
   citations: z.array(z.string()).nullish(),
+  data: z.array(z.object({ index: z.number().optional(), embedding: z.array(z.number()) })).optional(),
   usage: z.object({ cost: z.number().nullish() }).loose().nullish(),
 });
 type ResponseBody = z.infer<typeof ResponseBody>;
@@ -123,10 +125,10 @@ export class OpenRouter {
     return text.replaceAll(this.apiKey, "[redacted]").slice(0, 300);
   }
 
-  private async post(payload: object): Promise<ResponseBody> {
+  private async post(url: string, payload: object): Promise<ResponseBody> {
     let response: Response;
     try {
-      response = await this.fetch(ENDPOINT, {
+      response = await this.fetch(url, {
         method: "POST",
         headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ...payload, usage: { include: true } }),
@@ -162,15 +164,21 @@ export class OpenRouter {
     return body;
   }
 
-  private async attempt<T>(payload: object, parse: (body: ResponseBody, content: string) => T): Promise<T> {
+  private attempt<T>(payload: object, parse: (body: ResponseBody, content: string) => T): Promise<T> {
+    return this.withRetries(async () => {
+      const body = await this.post(ENDPOINT, payload);
+      const choice = body.choices?.[0];
+      if (choice?.finish_reason === "length") throw new Retryable("response was truncated");
+      if (!choice?.message.content) throw new Retryable("response was empty");
+      return parse(body, choice.message.content);
+    });
+  }
+
+  private async withRetries<T>(task: () => Promise<T>): Promise<T> {
     let last = new Retryable("unknown error");
     for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
       try {
-        const body = await this.post(payload);
-        const choice = body.choices?.[0];
-        if (choice?.finish_reason === "length") throw new Retryable("response was truncated");
-        if (!choice?.message.content) throw new Retryable("response was empty");
-        return parse(body, choice.message.content);
+        return await task();
       } catch (error) {
         if (!(error instanceof Retryable)) throw error;
         last = error;
@@ -205,6 +213,18 @@ export class OpenRouter {
       const problem = req.validate?.(value);
       if (problem) throw new Retryable(`rejected response: ${problem}`);
       return value;
+    });
+  }
+
+  async embed(req: { model: string; input: string[] }): Promise<number[][]> {
+    if (req.input.length === 0) return [];
+    return this.withRetries(async () => {
+      const body = await this.post(EMBEDDINGS_ENDPOINT, { model: req.model, input: req.input });
+      const data = body.data ?? [];
+      if (data.length !== req.input.length) {
+        throw new Retryable(`expected ${req.input.length} embeddings, got ${data.length}`);
+      }
+      return [...data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((item) => item.embedding);
     });
   }
 

@@ -17,6 +17,7 @@ Everything generated is in Portuguese. Transcripts and quotes stay in the langua
 | storify | Names the speakers and splits the show into stories | `anthropic/claude-sonnet-5.5` |
 | research | Searches the web for each story | `perplexity/sonar` |
 | summarise | Summarises each story and keeps only sources about it | `anthropic/claude-sonnet-5.5` |
+| context | Links stories to earlier coverage and adds background to the digest | `baai/bge-m3`, `anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5` |
 | digest | Writes the short version of each story | `anthropic/claude-sonnet-5.5` |
 
 Claude never rewrites the transcript. Code assigns the original text to stories, so it stays verbatim. In the digest, code checks each quote word for word against what that speaker said, and removes it if it doesn't match.
@@ -73,6 +74,20 @@ The full record is written to `output/<date>.json`, and the digest to `output/<d
 
 Each digest story has `in_brief`, up to 5 `key_points`, `who`, `where`, `numbers`, a verbatim `quote`, `why_it_matters`, `what_next`, `extra_from_web`, `disputed` and `sources`. Ads and programme segments are left out.
 
+When a story continues or echoes earlier coverage, its digest entry also has `status`, `context`, `what_changed`, `timeline` and `related`. They stay empty when nothing is strongly related, and every link needs quoted evidence from both stories. Stories are kept in `data/news.db`, and rejected links are logged there too. If this step fails, the run prints `Context skipped` and the normal digest stays as it was.
+
+Add context to a saved digest:
+
+```bash
+npm run context -- --date 2026-10-31
+```
+
+A story only links to earlier ones, so after running an older episode, rebuild the database in date order:
+
+```bash
+npm run context -- --rebuild
+```
+
 If a run fails, run the same command again, using `--date` if a newer episode has come out. Finished work is saved in `work/<date>/`, so it continues without paying twice.
 
 After a clean run, the video and audio files are deleted. If a run finishes with gaps, it says so and keeps the video, so running the same command again retries them.
@@ -97,6 +112,9 @@ Set these in `.env`:
 | `MODEL_RESEARCH` | `perplexity/sonar` |
 | `MODEL_SUMMARISE` | `anthropic/claude-sonnet-5.5` |
 | `MODEL_DIGEST` | `anthropic/claude-sonnet-5.5` |
+| `MODEL_EMBED` | `baai/bge-m3` |
+| `MODEL_LINK` | `anthropic/claude-haiku-5.5` |
+| `MODEL_CONTEXT` | `anthropic/claude-sonnet-5.5` |
 
 To keep a run apart from the normal output, for example to try other settings, add `--root experiments/test`.
 

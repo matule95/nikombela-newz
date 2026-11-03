@@ -10,6 +10,9 @@ export interface Config {
     research: string;
     summarise: string;
     digest: string;
+    embed: string;
+    link: string;
+    context: string;
   };
 }
 
@@ -34,6 +37,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       research: env.MODEL_RESEARCH || "perplexity/sonar",
       summarise: env.MODEL_SUMMARISE || "anthropic/claude-sonnet-5.5",
       digest: env.MODEL_DIGEST || "anthropic/claude-sonnet-5.5",
+      embed: env.MODEL_EMBED || "baai/bge-m3",
+      link: env.MODEL_LINK || "anthropic/claude-haiku-5.5",
+      context: env.MODEL_CONTEXT || "anthropic/claude-sonnet-5.5",
     },
   };
 }

@@ -17,6 +17,13 @@ test("applies spec defaults", () => {
   expect(c.models.summarise).toBe("anthropic/claude-sonnet-5.5");
 });
 
+test("applies context model defaults", () => {
+  const c = loadConfig({ OPENROUTER_API_KEY: "x" });
+  expect(c.models.embed).toBe("baai/bge-m3");
+  expect(c.models.link).toBe("anthropic/claude-haiku-5.5");
+  expect(c.models.context).toBe("anthropic/claude-sonnet-5.5");
+});
+
 test("env overrides a default model and the language", () => {
   const c = loadConfig({ OPENROUTER_API_KEY: "x", MODEL_SEE: "other/m", SUMMARY_LANGUAGE: "Portuguese" });
   expect(c.models.see).toBe("other/m");

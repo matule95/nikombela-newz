@@ -195,7 +195,7 @@ export async function digestEpisode(
   });
 
   if (failures.length > 0 && failures.length === stories.length) {
-    throw new Error(`Every story failed to digest: ${failures[0]}`);
+    throw new ModelResponseError(`Every story failed to digest: ${failures[0]}`);
   }
 
   return EpisodeDigest.parse({

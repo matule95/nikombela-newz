@@ -135,7 +135,7 @@ export async function summariseStories(
   });
   // One bad story is the story's problem. All of them means the model or the setup is wrong.
   if (failures.length > 0 && failures.length === stories.filter((s) => SUMMARISED.includes(s.type)).length) {
-    throw new Error(`Every story failed to summarise: ${failures[0]}`);
+    throw new ModelResponseError(`Every story failed to summarise: ${failures[0]}`);
   }
   return summarised;
 }

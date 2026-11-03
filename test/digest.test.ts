@@ -312,6 +312,19 @@ test("the digest passes the episode date to the date check", async () => {
   expect(digest.stories[0]?.to_verify).toHaveLength(1);
 });
 
+test("a story the model can't digest is listed, and summarise failures are carried over", async () => {
+  const stories = [1, 2, 3].map((order) => ({ ...story, order, headline: `Historia ${order}` }));
+  const or = fakeOr(async (req) => {
+    if (JSON.stringify(req).includes("Historia 2")) throw new ModelResponseError("bad");
+    return draft;
+  });
+  const input = { ...output(stories), quality: { ...output(stories).quality, failed_stories: [5] } };
+  const digest = await digestEpisode({ or, config, checkpoint, costUsd: () => 0 }, input);
+  expect(digest.stories.map((s) => s.order)).toEqual([1, 3]);
+  expect(digest.run.failed_stories).toEqual([2, 5]);
+  expect(await checkpoint.has("0002")).toBe(false);
+});
+
 test("finished stories are not reprocessed on rerun", async () => {
   const or = fakeOr(async () => draft);
   await run(or, [story]);

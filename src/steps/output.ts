@@ -3,6 +3,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Selection } from "../dates.js";
 import { EpisodeOutput, type Gap, type StepCosts, type Story } from "../schema.js";
+import { SUMMARISED } from "./summarise.js";
 
 const MEDIA = ["video.mp4", "video.part.mp4", "chunks", "frames"];
 
@@ -32,7 +33,9 @@ export function buildOutput(input: {
       audio_gaps: input.audioGaps,
       visual_gaps: input.visualGaps,
       uncertain_segments: input.stories.flatMap((s) => s.transcript).filter((s) => s.uncertain).length,
-      failed_stories: [],
+      failed_stories: input.stories
+        .filter((s) => s.summary === null && SUMMARISED.includes(s.type))
+        .map((s) => s.order),
     },
     run: { models: input.models, cost_usd: input.costUsd, steps: input.steps, generated_at: input.generatedAt },
   });

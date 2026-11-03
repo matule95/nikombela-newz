@@ -159,3 +159,13 @@ test("a secondary episode on a shared date gets its own work folder and output",
   expect(existsSync(join(root, "work", "2026-10-31-31-out-2026-3"))).toBe(true);
   expect(existsSync(join(root, "output", "2026-10-31.json"))).toBe(false);
 });
+
+test("a run with a failed story keeps the video and reports it", async () => {
+  const lines: string[] = [];
+  deps.log = (line) => void lines.push(line);
+  const digest = await deps.digest(undefined as never, undefined as never);
+  deps.digest = vi.fn(async () => ({ ...digest, run: { ...digest.run, failed_stories: [2] } }));
+  await run({ force: false, root }, deps);
+  expect(deps.cleanupMedia).not.toHaveBeenCalled();
+  expect(lines.join("\n")).toMatch(/1 failed stor/);
+});

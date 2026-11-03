@@ -52,6 +52,12 @@ test("quality reports gaps and the uncertain count", () => {
   expect(quality.uncertain_segments).toBe(1);
 });
 
+test("stories that should have a summary but don't are listed", () => {
+  const failed = { ...story, order: 5, summary: null, summary_basis: null };
+  const ad = { ...story, order: 6, type: "ad" as const, summary: null, summary_basis: null };
+  expect(buildOutput({ ...input, stories: [story, failed, ad] }).quality.failed_stories).toEqual([5]);
+});
+
 test("run.cost_usd comes from the input", () => {
   expect(buildOutput(input).run.cost_usd).toBe(0.5);
 });

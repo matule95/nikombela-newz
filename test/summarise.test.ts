@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { Checkpoint } from "../src/checkpoint.js";
 import { loadConfig } from "../src/config.js";
-import { ModelResponseError, type OpenRouter } from "../src/openrouter.js";
+import { ModelResponseError, type OpenRouter, ServiceUnavailableError } from "../src/openrouter.js";
 import type { Source } from "../src/schema.js";
 import type { BuiltStory } from "../src/steps/storify.js";
 import { removeUnknownUrls, summariseStories } from "../src/steps/summarise.js";
@@ -144,4 +144,40 @@ test("the prompt asks for sources about this specific story", async () => {
   const or = fakeOr(async () => summary);
   await run(or, [story(1, "news")], new Map([[1, { text: "Mais", sources }]]));
   expect(JSON.stringify(or.chatJson.mock.calls[0]![0].messages)).toContain("used_sources");
+});
+
+const failOn = (bad: string) => async (req: unknown) => {
+  if (JSON.stringify(req).includes(bad)) throw new ModelResponseError("bad");
+  return summary;
+};
+const distinct = (order: number): BuiltStory => ({ ...story(order, "news"), headline: `Historia ${order}` });
+
+test("a story the model can't summarise doesn't stop the others", async () => {
+  const result = await run(fakeOr(failOn("Historia 2")), [distinct(1), distinct(2), distinct(3)]);
+  expect(result.map((s) => s.summary)).toEqual(["Resumo", null, "Resumo"]);
+  expect(result[1]).toMatchObject({ summary_basis: null, research: { sources: [], new_facts: [], conflicts: [] } });
+  expect(await checkpoint.has("summary/0002")).toBe(false);
+});
+
+test("an outage still stops summarising", async () => {
+  const or = fakeOr(async () => {
+    throw new ServiceUnavailableError("down");
+  });
+  await expect(run(or, [distinct(1)])).rejects.toThrow(ServiceUnavailableError);
+});
+
+test("a rerun calls the model only for the story that failed", async () => {
+  await run(fakeOr(failOn("Historia 2")), [distinct(1), distinct(2)]);
+  const or = fakeOr(async () => summary);
+  const result = await run(or, [distinct(1), distinct(2)]);
+  expect(or.chatJson).toHaveBeenCalledTimes(1);
+  expect(result.map((s) => s.summary)).toEqual(["Resumo", "Resumo"]);
+});
+
+test("the summarise prompt warns that the transcript can mishear", async () => {
+  const or = fakeOr(async () => summary);
+  await run(or, [distinct(1)]);
+  const text = JSON.stringify(or.chatJson.mock.calls[0]![0]);
+  expect(text).toMatch(/machine-made/);
+  expect(text).toMatch(/neutrally/);
 });

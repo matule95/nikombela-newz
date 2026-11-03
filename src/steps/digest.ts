@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Checkpoint } from "../checkpoint.js";
 import type { Config } from "../config.js";
-import type { OpenRouter } from "../openrouter.js";
+import { ModelResponseError, type OpenRouter } from "../openrouter.js";
 import { mapLimit } from "../pool.js";
 import { type DigestStory, EpisodeDigest, type EpisodeOutput, type Segment, type Story } from "../schema.js";
 import { plainWords } from "./links.js";
@@ -165,30 +165,46 @@ export async function digestEpisode(
 ): Promise<EpisodeDigest> {
   const stories = output.stories.filter((s) => s.summary !== null);
 
-  const digested = await mapLimit(stories, CONCURRENCY, async (story) => {
+  const failed = [...output.quality.failed_stories];
+  const failures: string[] = [];
+
+  const digested = await mapLimit(stories, CONCURRENCY, async (story): Promise<DigestStory[]> => {
     // Long stories get their own name, so drafts saved under the shorter limit aren't reused.
     const order = String(story.order).padStart(4, "0");
     const name = isLong(story) ? `long-${order}` : order;
     if (await deps.checkpoint.has(name)) {
-      return buildDigestStory(story, await deps.checkpoint.read(name, Draft), output.episode.date);
+      return [buildDigestStory(story, await deps.checkpoint.read(name, Draft), output.episode.date)];
     }
-    const draft = await deps.or.chatJson({
-      model: deps.config.models.digest,
-      messages: buildMessages(story, deps.config.summaryLanguage),
-      schema: Draft,
-      validate: (result) => validateDraft(result, isLong(story) ? MAX_LONG_KEY_POINTS : MAX_KEY_POINTS),
-      maxTokens: MAX_TOKENS,
-    });
+    let draft: DigestDraft;
+    try {
+      draft = await deps.or.chatJson({
+        model: deps.config.models.digest,
+        messages: buildMessages(story, deps.config.summaryLanguage),
+        schema: Draft,
+        validate: (result) => validateDraft(result, isLong(story) ? MAX_LONG_KEY_POINTS : MAX_KEY_POINTS),
+        maxTokens: MAX_TOKENS,
+      });
+    } catch (error) {
+      if (!(error instanceof ModelResponseError)) throw error;
+      failed.push(story.order);
+      failures.push(error.message);
+      return [];
+    }
     await deps.checkpoint.write(name, draft);
-    return buildDigestStory(story, draft, output.episode.date);
+    return [buildDigestStory(story, draft, output.episode.date)];
   });
+
+  if (failures.length > 0 && failures.length === stories.length) {
+    throw new Error(`Every story failed to digest: ${failures[0]}`);
+  }
 
   return EpisodeDigest.parse({
     episode: { date: output.episode.date, title: output.episode.title, url: output.episode.url },
-    stories: digested,
+    stories: digested.flat(),
     run: {
       model: deps.config.models.digest,
       cost_usd: deps.costUsd(),
+      failed_stories: failed.sort((a, b) => a - b),
       generated_at: new Date().toISOString(),
     },
   });

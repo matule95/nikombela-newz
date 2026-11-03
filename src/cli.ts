@@ -147,7 +147,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const outputFor = (id: string) => join(root, "output", `${id}.json`);
   const workFor = (id: string) => join(root, "work", id);
 
-  const writeDigest = async (id: string, output: EpisodeOutput): Promise<string> => {
+  const writeDigest = async (id: string, output: EpisodeOutput) => {
     // Its own folder, so the digest reports its own cost and can be built from a past output.
     const checkpoint = new Checkpoint(join(workFor(id), DIGEST_DIR));
     const ledger = await CostLedger.load(checkpoint);
@@ -157,7 +157,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     const path = join(root, "output", `${id}${DIGEST_SUFFIX}`);
     await writeOutput(path, { ...digest, run: { ...digest.run, steps: { ...digest.run.steps, ...ledger.steps } } });
     for (const [name, cost] of Object.entries(ledger.steps)) deps.log(stepLine(name, cost));
-    return path;
+    return { path, failed: digest.run.failed_stories };
   };
 
   const digestFor = (id: string) => join(root, "output", `${id}${DIGEST_SUFFIX}`);
@@ -241,7 +241,10 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   if (opts.digestOnly) {
     const path = outputFor(opts.date!);
     if (!existsSync(path)) throw new Error(`No output for ${opts.date}. Run \`npm run news\` for it first.`);
-    const digestPath = await writeDigest(opts.date!, EpisodeOutput.parse(JSON.parse(await readFile(path, "utf8"))));
+    const { path: digestPath } = await writeDigest(
+      opts.date!,
+      EpisodeOutput.parse(JSON.parse(await readFile(path, "utf8"))),
+    );
     await tryContext(opts.date!);
     deps.log(`Done: ${digestPath}`);
     return digestPath;
@@ -329,17 +332,17 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     await writeOutput(outputPath, built);
     return built;
   });
-  const digestPath = await step("digest", () => writeDigest(id, output));
+  const { path: digestPath, failed } = await step("digest", () => writeDigest(id, output));
   deps.log("[context]");
   await tryContext(id);
 
   for (const [name, cost] of Object.entries(ledger.steps)) deps.log(stepLine(name, cost));
   deps.log(`Digest: ${digestPath}`);
   deps.log(`Done: ${outputPath} (${summarised.length} stories, $${ledger.total.toFixed(2)})`);
-  if (heard.gaps.length > 0 || seen.gaps.length > 0) {
+  if (heard.gaps.length > 0 || seen.gaps.length > 0 || failed.length > 0) {
     deps.log(
-      `Finished with ${heard.gaps.length} audio gap(s) and ${seen.gaps.length} visual gap(s). ` +
-        "The video was kept, so run the same command again to retry them.",
+      `Finished with ${heard.gaps.length} audio gap(s), ${seen.gaps.length} visual gap(s) ` +
+        `and ${failed.length} failed stories. The video was kept, so run the same command again to retry them.`,
     );
   } else {
     await deps.cleanupMedia(workDir);

@@ -8,9 +8,11 @@ import { ModelResponseError, type OpenRouter } from "../src/openrouter.js";
 import { EpisodeDigest, type EpisodeOutput, type Story } from "../src/schema.js";
 import {
   buildDigestStory,
+  checkDates,
   digestEpisode,
   Draft,
   type DigestDraft,
+  isLong,
   quoteIsVerbatim,
   validateDraft,
 } from "../src/steps/digest.js";
@@ -53,6 +55,88 @@ const output = (stories: Story[]): EpisodeOutput => ({
   run: { models: {}, cost_usd: 1, steps: {}, generated_at: "2026-11-02T08:00:00Z" },
 });
 
+const seg = (text: string): Story["transcript"][number] => ({
+  start_s: 0, end_s: 1, speaker: "Ana Silva", language: "pt", text, uncertain: false,
+});
+
+test("a speaker with an unknown source is left out", () => {
+  const s = { ...story, speakers: [{ name: "Desconhecido", role: "", source: "unknown" as const }] };
+  const d = { ...draft, who: [{ name: "Desconhecido", role: "", said: "x" }] };
+  expect(buildDigestStory(s, d, "2026-10-31").who).toEqual([]);
+});
+
+test("a named person who doesn't speak is kept when the story mentions them", () => {
+  const s = { ...story, transcript: [seg("O encontro com Vladimir Putin terminou.")] };
+  const d = { ...draft, who: [{ name: "Vladimir Putin", role: "Presidente da Rússia", said: "" }] };
+  expect(buildDigestStory(s, d, "2026-10-31").who[0]).toMatchObject({
+    name: "Vladimir Putin",
+    role: "Presidente da Rússia",
+  });
+});
+
+test("the name check ignores case and accents and uses on-screen text", () => {
+  const s = {
+    ...story,
+    transcript: [],
+    on_screen_text: [{ t: 1, kind: "headline" as const, text: "MUSTAFA LEONARDO FALA" }],
+  };
+  const d = { ...draft, who: [{ name: "Mustafá Leonardo", role: "r", said: "" }] };
+  expect(buildDigestStory(s, d, "2026-10-31").who).toHaveLength(1);
+});
+
+test("the name check matches whole words", () => {
+  const s = { ...story, transcript: [seg("A Chapola abriu.")] };
+  const d = { ...draft, who: [{ name: "Daniel Chapo", role: "r", said: "" }] };
+  expect(buildDigestStory(s, d, "2026-10-31").who).toEqual([]);
+});
+
+test("a one-word name that isn't a speaker is left out", () => {
+  const s = { ...story, transcript: [seg("Os moradores reclamam.")] };
+  const d = { ...draft, who: [{ name: "Moradores", role: "", said: "" }] };
+  expect(buildDigestStory(s, d, "2026-10-31").who).toEqual([]);
+});
+
+test("isLong starts at 600 seconds", () => {
+  expect(isLong({ start_s: 100, end_s: 699 })).toBe(false);
+  expect(isLong({ start_s: 100, end_s: 700 })).toBe(true);
+});
+
+test("a long story may have 10 key points, but not 11", () => {
+  const points = (n: number) => Array.from({ length: n }, () => "ponto");
+  expect(validateDraft({ ...draft, key_points: points(10) }, 10)).toBeNull();
+  expect(validateDraft({ ...draft, key_points: points(11) }, 10)).toMatch(/key points/i);
+});
+
+test("checkDates flags an old year called current", () => {
+  const speech = [seg("O balanço deste ano foi positivo.")];
+  expect(checkDates("Projectos aprovados em 2023.", speech, "2026-10-29")).toEqual([
+    "Data a confirmar: a história refere 2023 como período actual, numa emissão de 2026.",
+  ]);
+});
+
+test("checkDates gives one entry, for the oldest year", () => {
+  const speech = [seg("O presente ano foi bom.")];
+  expect(checkDates("De 2023 e 2021.", speech, "2026-10-29")).toEqual([
+    "Data a confirmar: a história refere 2021 como período actual, numa emissão de 2026.",
+  ]);
+});
+
+test.each([
+  ["no old year in the brief", "Projectos aprovados.", "O balanço deste ano.", "2026-10-29"],
+  ["no 'this year' in the speech", "Projectos aprovados em 2023.", "O balanço foi positivo.", "2026-10-29"],
+  ["the speech mentions this year's date", "Em 2023 houve obras.", "Este ano, em 2026, continua.", "2026-10-29"],
+  ["the speech mentions last year", "Em 2023 houve obras.", "Este ano e em 2025.", "2026-10-29"],
+  ["the year is only one year old", "Obras em 2025.", "Este ano continua.", "2026-10-29"],
+])("checkDates stays quiet with %s", (_, brief, speech, date) => {
+  expect(checkDates(brief, [seg(speech)], date)).toEqual([]);
+});
+
+test("the date check reaches the digest story", () => {
+  const s = { ...story, transcript: [seg("O balanço deste ano foi positivo.")] };
+  const d = { ...draft, in_brief: "Balanço de 2023." };
+  expect(buildDigestStory(s, d, "2026-10-29").to_verify).toHaveLength(1);
+});
+
 test("a quote spanning two segments counts as verbatim", () => {
   expect(quoteIsVerbatim("é mesmo ver países que tenham", transcript)).toBe(true);
 });
@@ -74,27 +158,27 @@ test("an empty quote is not verbatim", () => {
 });
 
 test("a verbatim quote is kept", () => {
-  expect(buildDigestStory(story, draft).quote).toEqual(draft.quote);
+  expect(buildDigestStory(story, draft, "2026-10-31").quote).toEqual(draft.quote);
 });
 
 test("an invented quote is removed", () => {
   const made = { ...draft, quote: { speaker: "Ana Silva", text: "uma frase que ninguém disse" } };
-  expect(buildDigestStory(story, made).quote).toBeNull();
+  expect(buildDigestStory(story, made, "2026-10-31").quote).toBeNull();
 });
 
 test("a quote credited to the wrong person is removed", () => {
   const wrong = { ...draft, quote: { speaker: "Outra Pessoa", text: draft.quote!.text } };
-  expect(buildDigestStory(story, wrong).quote).toBeNull();
+  expect(buildDigestStory(story, wrong, "2026-10-31").quote).toBeNull();
 });
 
 test("people who are not in the story are removed", () => {
   const made = { ...draft, who: [...draft.who, { name: "Pessoa Inventada", role: "", said: "" }] };
-  expect(buildDigestStory(story, made).who.map((w) => w.name)).toEqual(["Ana Silva"]);
+  expect(buildDigestStory(story, made, "2026-10-31").who.map((w) => w.name)).toEqual(["Ana Silva"]);
 });
 
 test("a person the model gave no role takes it from the story", () => {
   const parsed = Draft.parse({ ...draft, who: [{ name: "Ana Silva" }] });
-  expect(buildDigestStory(story, parsed).who[0]).toEqual({ name: "Ana Silva", role: "Directora", said: "" });
+  expect(buildDigestStory(story, parsed, "2026-10-31").who[0]).toEqual({ name: "Ana Silva", role: "Directora", said: "" });
 });
 
 test("a number given as an object becomes one line of text", () => {
@@ -116,7 +200,7 @@ test("details the model leaves out don't fail the story", () => {
 });
 
 test("sources and web facts come from the story, not the model", () => {
-  const result = buildDigestStory(story, draft);
+  const result = buildDigestStory(story, draft, "2026-10-31");
   expect(result.sources).toEqual(story.research.sources);
   expect(result.extra_from_web).toEqual(["Facto da web"]);
   expect(result.disputed).toEqual(["Diferença"]);
@@ -124,7 +208,7 @@ test("sources and web facts come from the story, not the model", () => {
 });
 
 test("story details are carried over", () => {
-  expect(buildDigestStory(story, draft)).toMatchObject({
+  expect(buildDigestStory(story, draft, "2026-10-31")).toMatchObject({
     order: 7,
     category: "news",
     headline: story.headline,
@@ -193,6 +277,39 @@ test("the prompt carries the transcript and web facts", async () => {
   const text = JSON.stringify(or.chatJson.mock.calls[0]![0].messages);
   expect(text).toContain("países que tenham este tipo de soluções");
   expect(text).toContain("Facto da web");
+});
+
+const longStory: Story = { ...story, order: 16, start_s: 0, end_s: 3240 };
+
+test("long stories use their own saved draft and ask for 10 points", async () => {
+  await checkpoint.write("0016", draft);
+  const or = fakeOr(async () => draft);
+  await run(or, [longStory]);
+  expect(or.chatJson).toHaveBeenCalledTimes(1);
+  expect(await checkpoint.has("long-0016")).toBe(true);
+  const request = or.chatJson.mock.calls[0]![0];
+  expect(JSON.stringify(request.messages)).toContain("1 to 10 points");
+  expect(JSON.stringify(request.messages)).toContain("up to two sentences");
+  expect(request.validate({ ...draft, key_points: Array.from({ length: 10 }, () => "ponto") })).toBeNull();
+});
+
+test("a normal story keeps its saved draft and its limit of 5", async () => {
+  await checkpoint.write("0007", draft);
+  const or = fakeOr(async () => draft);
+  await run(or, [story]);
+  expect(or.chatJson).not.toHaveBeenCalled();
+});
+
+test("the prompt asks for important people who don't speak", async () => {
+  const or = fakeOr(async () => draft);
+  await run(or, [story]);
+  expect(JSON.stringify(or.chatJson.mock.calls[0]![0].messages)).toContain("named but don't speak");
+});
+
+test("the digest passes the episode date to the date check", async () => {
+  const s = { ...story, transcript: [seg("O balanço deste ano foi positivo.")] };
+  const digest = await run(fakeOr(async () => ({ ...draft, in_brief: "Balanço de 2023.", quote: null })), [s]);
+  expect(digest.stories[0]?.to_verify).toHaveLength(1);
 });
 
 test("finished stories are not reprocessed on rerun", async () => {

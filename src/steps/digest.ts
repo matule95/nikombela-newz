@@ -4,10 +4,15 @@ import type { Config } from "../config.js";
 import type { OpenRouter } from "../openrouter.js";
 import { mapLimit } from "../pool.js";
 import { type DigestStory, EpisodeDigest, type EpisodeOutput, type Segment, type Story } from "../schema.js";
+import { plainWords } from "./links.js";
 
 const CONCURRENCY = 4;
 const MAX_TOKENS = 4_000;
 const MAX_KEY_POINTS = 5;
+const MAX_LONG_KEY_POINTS = 10;
+const LONG_STORY_S = 600;
+const THIS_YEAR = /\b(este ano|deste ano|presente ano|corrente ano|ano em curso)\b/i;
+const OLD_YEAR_GAP = 2;
 const MAX_POINT_WORDS = 30;
 const MAX_BRIEF_WORDS = 40;
 
@@ -39,17 +44,36 @@ export function quoteIsVerbatim(text: string, transcript: Segment[]): boolean {
   return ` ${normalised(transcript.map((s) => s.text).join(" "))} `.includes(` ${quote} `);
 }
 
-export function validateDraft(draft: DigestDraft): string | null {
-  if (draft.key_points.length === 0 || draft.key_points.length > MAX_KEY_POINTS) {
-    return `expected 1 to ${MAX_KEY_POINTS} key points, got ${draft.key_points.length}`;
+export const isLong = (story: { start_s: number; end_s: number }) => story.end_s - story.start_s >= LONG_STORY_S;
+
+export function validateDraft(draft: DigestDraft, maxPoints = MAX_KEY_POINTS): string | null {
+  if (draft.key_points.length === 0 || draft.key_points.length > maxPoints) {
+    return `expected 1 to ${maxPoints} key points, got ${draft.key_points.length}`;
   }
   if (draft.key_points.some((point) => wordCount(point) > MAX_POINT_WORDS)) return "a key point is too long";
   if (wordCount(draft.in_brief) > MAX_BRIEF_WORDS) return "in_brief is too long";
   return null;
 }
 
+// Flags a story that treats an old year as the present, which is a mishearing or old footage.
+export function checkDates(inBrief: string, transcript: Segment[], episodeDate: string): string[] {
+  const year = Number(episodeDate.slice(0, 4));
+  const old = (inBrief.match(/\b20\d{2}\b/g) ?? []).map(Number).filter((y) => y <= year - OLD_YEAR_GAP);
+  if (old.length === 0) return [];
+  const speech = transcript.map((s) => s.text).join(" ");
+  if (!THIS_YEAR.test(speech) || speech.includes(String(year)) || speech.includes(String(year - 1))) return [];
+  return [`Data a confirmar: a história refere ${Math.min(...old)} como período actual, numa emissão de ${year}.`];
+}
+
+function isNamedIn(story: Story, name: string): boolean {
+  const parts = plainWords(name);
+  if (parts.length < 2) return false;
+  const material = [...story.transcript.map((s) => s.text), ...story.on_screen_text.map((e) => e.text)].join(" ");
+  return ` ${plainWords(material).join(" ")} `.includes(` ${parts.at(-1)} `);
+}
+
 // The model writes the prose. Anything checkable comes from, or is checked against, the story.
-export function buildDigestStory(story: Story, draft: DigestDraft): DigestStory {
+export function buildDigestStory(story: Story, draft: DigestDraft, episodeDate: string): DigestStory {
   const spokenBy = (name: string) => story.transcript.filter((s) => s.speaker === name);
   const { quote } = draft;
   return {
@@ -60,7 +84,8 @@ export function buildDigestStory(story: Story, draft: DigestDraft): DigestStory 
     key_points: draft.key_points,
     who: draft.who.flatMap((person) => {
       const known = story.speakers.find((s) => s.name === person.name);
-      return known ? [{ ...person, role: person.role || known.role }] : [];
+      if (known) return known.source === "unknown" ? [] : [{ ...person, role: person.role || known.role }];
+      return isNamedIn(story, person.name) ? [person] : [];
     }),
     where: draft.where,
     numbers: draft.numbers,
@@ -79,7 +104,7 @@ export function buildDigestStory(story: Story, draft: DigestDraft): DigestStory 
     timeline: [],
     related: [],
     also_in_episode: [],
-    to_verify: [],
+    to_verify: checkDates(draft.in_brief, story.transcript, episodeDate),
   };
 }
 
@@ -87,6 +112,10 @@ function buildMessages(story: Story, language: string) {
   const transcript = story.transcript.map((s) => `${s.speaker}: ${s.text}`).join("\n");
   const screen = story.on_screen_text.map((e) => e.text).join("\n");
   const people = story.speakers.map((s) => `${s.name} (${s.role})`).join("\n");
+  const maxPoints = isLong(story) ? MAX_LONG_KEY_POINTS : MAX_KEY_POINTS;
+  const said = isLong(story)
+    ? "up to two sentences on their position"
+    : "one short sentence on their position";
   return [
     {
       role: "system" as const,
@@ -98,8 +127,8 @@ Return only JSON: {"in_brief":"","key_points":[""],"who":[{"name":"","role":"","
 
 The fields:
 - in_brief: the story in one sentence of at most 25 words.
-- key_points: 1 to ${MAX_KEY_POINTS} points of at most 20 words each, most important first. Each must add new information.
-- who: people who matter in the story, each with name, role and said. Use names and roles exactly as listed under People. "said" is one short sentence on their position, in your own words.
+- key_points: 1 to ${maxPoints} points of at most 20 words each, most important first. Each must add new information.
+- who: people who matter in the story, including important people who are named but don't speak, each with name, role and said. Use names and roles exactly as listed under People. For anyone else, use the name and role given in the material. "said" is ${said}, in your own words.
 - where: places involved.
 - numbers: figures, amounts and dates. Each is one short string saying what it measures, such as "3 voos semanais".
 - quote: the single most telling quote, or null. Copy text exactly as spoken, in the language it was spoken, from one speaker's lines in the transcript, and give that speaker's name. Never translate or tidy a quote.
@@ -137,19 +166,21 @@ export async function digestEpisode(
   const stories = output.stories.filter((s) => s.summary !== null);
 
   const digested = await mapLimit(stories, CONCURRENCY, async (story) => {
-    const name = String(story.order).padStart(4, "0");
+    // Long stories get their own name, so drafts saved under the shorter limit aren't reused.
+    const order = String(story.order).padStart(4, "0");
+    const name = isLong(story) ? `long-${order}` : order;
     if (await deps.checkpoint.has(name)) {
-      return buildDigestStory(story, await deps.checkpoint.read(name, Draft));
+      return buildDigestStory(story, await deps.checkpoint.read(name, Draft), output.episode.date);
     }
     const draft = await deps.or.chatJson({
       model: deps.config.models.digest,
       messages: buildMessages(story, deps.config.summaryLanguage),
       schema: Draft,
-      validate: validateDraft,
+      validate: (result) => validateDraft(result, isLong(story) ? MAX_LONG_KEY_POINTS : MAX_KEY_POINTS),
       maxTokens: MAX_TOKENS,
     });
     await deps.checkpoint.write(name, draft);
-    return buildDigestStory(story, draft);
+    return buildDigestStory(story, draft, output.episode.date);
   });
 
   return EpisodeDigest.parse({

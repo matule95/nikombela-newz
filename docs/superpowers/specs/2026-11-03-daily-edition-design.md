@@ -63,15 +63,15 @@ Long drafts are saved as `digest/long-<order>`, so older saved drafts are not re
 `npm run daily` takes no arguments and runs these steps in order:
 
 1. **Retry:** any episode from the last 3 days whose video was kept, meaning it has gaps or failed stories.
-2. **New episodes:** every date after the newest digest that has an episode listed, oldest first, up to 7 in one run. With no digests yet, only the latest episode runs.
-3. **Context catch-up:** any digest with no stories in the database.
-4. **Rebuild:** if a step saved an episode older than the newest one stored, run the existing rebuild.
+2. **New episodes:** every listed date with no digest, oldest first, up to 7 in one run. The search looks 3 days behind the newest digest, so an episode listed late is still found. Dates after today are ignored and noted, because titles are hand-typed, and dates before the first digest are never fetched. With no digests yet, only the latest episode runs.
+3. **Context catch-up:** any digest with news or sports whose `run.context_applied` is false, oldest first. A failure stops the later ones.
+4. **Rebuild:** if a step saved an episode older than the newest one stored at that moment, run the existing rebuild.
 
 Nothing new is a success. An episode more than 3 days old that still has gaps is left alone and named in the log.
 
 **Order:** if a new episode fails, later dates are not attempted, because a story only links to earlier ones. The next run starts from the failed date.
 
-**Log and exit:** each run appends to `data/daily.log`: time, dates, result, cost. Exit code 1 means something failed, so it shows as a failed task. A sign-out message tells you to run `npm run login`.
+**Log and exit:** each run appends one line to `data/daily.log`, even after a failure: time, dates, result, what this run actually spent, notes and errors. Exit code 1 means something failed, so it shows as a failed task. A sign-out message tells you to run `npm run login`.
 
 `src/daily.ts` holds the sequence, with injected dependencies like `run`. `findMissing(after)` in `src/steps/find.ts` returns the selections, using the same date resolution as `findEpisode`.
 
@@ -163,7 +163,7 @@ The README covers the page, `daily` and the new fields, and lists context after 
 - **Same episode:** only the 2 debate pairs are paired.
 - **Long stories:** the 4 entries grew to about 200 words each. Their main facts and positions were checked against the transcripts or web facts. Their `who` lists predate the prompt change, so 3 of them still include a presenter or reporter.
 - **Pages:** checked in Edge at 1280px and 375px, in light and dark mode, with no horizontal scroll and working links between days.
-- **Daily:** on the live site it correctly found nothing new, as 1 Nov was the latest episode. A probe confirmed the search reads the real list. On a copy, it caught up 5 episodes, and it rebuilt after a late one. A full run on a new episode is still untested.
+- **Daily:** on the live site it correctly found nothing new, as 1 Nov was the latest episode. A probe confirmed the search reads the real list. On a copy, it caught up 5 episodes, and it rebuilt after a late one. The copy check came before the final review's fixes. The fixes are covered by tests and one more live run, but not a repeat of that check. A full run on a new episode is still untested.
 - **Other fields:** unchanged, apart from the 4 long stories.
 - **Cost:** $0.47 for the digests and rebuilds, plus about $0.10 for the daily check on the copy.
 

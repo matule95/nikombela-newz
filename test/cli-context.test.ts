@@ -18,7 +18,7 @@ const selection: Selection = {
 const digest = (date: string): EpisodeDigest => ({
   episode: { date, title: date, url: URL_OK },
   stories: [],
-  run: { model: "m", cost_usd: 0, context_cost_usd: 0, failed_stories: [], steps: {}, generated_at: "x" },
+  run: { model: "m", cost_usd: 0, context_cost_usd: 0, failed_stories: [], context_applied: false, steps: {}, generated_at: "x" },
 });
 
 let root: string;
@@ -198,4 +198,17 @@ test("the index keeps earlier days", async () => {
 test("a full run writes the page", async () => {
   await run({ force: false, root }, deps);
   expect(existsSync(page("2026-10-31.html"))).toBe(true);
+});
+
+test("a successful context step is recorded in the digest", async () => {
+  await saveDigest("2026-10-31");
+  await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
+  expect(JSON.parse(readFileSync(digestFile("2026-10-31"), "utf8")).run.context_applied).toBe(true);
+});
+
+test("a skipped context step leaves that unrecorded", async () => {
+  deps.context = fails();
+  await saveDigest("2026-10-31");
+  await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
+  expect(JSON.parse(readFileSync(digestFile("2026-10-31"), "utf8")).run.context_applied).toBe(false);
 });

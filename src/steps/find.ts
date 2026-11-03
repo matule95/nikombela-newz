@@ -62,6 +62,7 @@ async function readSeasonYear(page: Page): Promise<number> {
 export async function findMissing(page: Page, after: string | null): Promise<string[]> {
   const listings = await readPage(page, SHOW_URL);
   await assertSignedIn(page);
+  if (listings.length === 0) throw new EpisodeNotFoundError("No episodes on the show page.");
   const seasonYear = await readSeasonYear(page);
   for (let n = 2; n <= MAX_PAGES && after !== null && needsMorePages(listings, after, seasonYear); n++) {
     const more = await readPage(page, `${SHOW_URL}?html=1&page=${n}`);

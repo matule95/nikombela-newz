@@ -8,7 +8,7 @@ import { z } from "zod";
 import { withBrowser } from "./browser.js";
 import { Checkpoint } from "./checkpoint.js";
 import { type Config, loadConfig } from "./config.js";
-import { daily } from "./daily.js";
+import { daily, type DailyResult } from "./daily.js";
 import type { Selection } from "./dates.js";
 import { readingMinutes, renderEdition, renderIndex } from "./edition.js";
 import { checkTools } from "./ffmpeg.js";
@@ -32,6 +32,7 @@ const STORIFY_INPUT = "storify-input";
 const DIGEST_DIR = "digest";
 const CONTEXT_DIR = "context";
 const DIGEST_SUFFIX = "-digest.json";
+const CONTEXT_SKIPPED = "Context skipped:";
 const STORY_DEPENDENT = ["research", "summary", DIGEST_DIR];
 const BuiltStories = z.array(Story.omit({ research: true, summary: true, summary_basis: true }));
 
@@ -103,6 +104,7 @@ export interface RunDeps {
   context: typeof contextEpisode;
   cleanupMedia: (workDir: string) => Promise<void>;
   log: (line: string) => void;
+  onSpend?: (usd: number) => void;
 }
 
 const realDeps: RunDeps = {
@@ -168,7 +170,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const writeDigest = async (id: string, output: EpisodeOutput) => {
     // Its own folder, so the digest reports its own cost and can be built from a past output.
     const checkpoint = new Checkpoint(join(workFor(id), DIGEST_DIR));
-    const ledger = await CostLedger.load(checkpoint);
+    const ledger = await CostLedger.load(checkpoint, deps.onSpend);
     ledger.begin(DIGEST_DIR);
     const or = new OpenRouter(config.openrouterApiKey, ledger);
     const digest = await deps.digest({ or, config, checkpoint, costUsd: () => ledger.total }, output);
@@ -202,7 +204,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const contextFor = async (id: string, digest: EpisodeDigest, path: string): Promise<EpisodeDigest> => {
     const dir = join(workFor(id), CONTEXT_DIR);
     await rm(dir, { recursive: true, force: true });
-    const ledger = await CostLedger.load(new Checkpoint(dir));
+    const ledger = await CostLedger.load(new Checkpoint(dir), deps.onSpend);
     ledger.begin(CONTEXT_DIR);
     const or = new OpenRouter(config.openrouterApiKey, ledger);
     const updated = await deps.context(
@@ -212,7 +214,10 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     );
     const linked = updated.stories.filter((s) => s.timeline.length > 0 || s.related.length > 0).length;
     deps.log(`Context: ${linked} of ${updated.stories.length} stories linked, $${ledger.total.toFixed(2)}`);
-    return { ...updated, run: { ...updated.run, steps: { ...updated.run.steps, ...ledger.steps } } };
+    return {
+      ...updated,
+      run: { ...updated.run, context_applied: true, steps: { ...updated.run.steps, ...ledger.steps } },
+    };
   };
 
   // The digest file is only replaced once the step has fully succeeded.
@@ -220,7 +225,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     try {
       await writeOutput(digestFor(id), await contextFor(id, await readDigest(id), dbPath));
     } catch (error) {
-      deps.log(`Context skipped: ${reasonFor(error)} To retry: npm run context -- --date ${id}`);
+      deps.log(`${CONTEXT_SKIPPED} ${reasonFor(error)} To retry: npm run context -- --date ${id}`);
     }
   };
 
@@ -315,7 +320,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const workDir = workFor(id);
   if (opts.force) await clearProgress(workDir);
   const checkpoint = new Checkpoint(workDir);
-  const ledger = await CostLedger.load(checkpoint);
+  const ledger = await CostLedger.load(checkpoint, deps.onSpend);
   const or = new OpenRouter(config.openrouterApiKey, ledger);
   const shared = { or, config, checkpoint };
 
@@ -394,7 +399,8 @@ export async function runDaily(
   deps: RunDeps & { findMissing: (after: string | null) => Promise<string[]> },
 ): Promise<boolean> {
   const dbPath = join(root, "data", "news.db");
-  const read = async (name: string) => JSON.parse(await readFile(join(root, "output", name), "utf8"));
+  let spent = 0;
+  const paying = { ...deps, onSpend: (usd: number) => void (spent += usd) };
   const storedEpisodes = () => {
     const store = new Store(dbPath);
     try {
@@ -403,29 +409,42 @@ export async function runDaily(
       store.close();
     }
   };
-  const result = await daily({
-    today: new Date().toISOString().slice(0, 10),
-    digestIds: () => digestIds(root),
-    storedEpisodes,
-    keptVideo: (id) => existsSync(join(root, "work", id, KEPT_ON_FORCE)),
-    needsContext: async (id) => {
-      const digest = EpisodeDigest.parse(await read(`${id}${DIGEST_SUFFIX}`));
-      return digest.stories.some((s) => LINKED.includes(s.category));
-    },
-    findMissing: deps.findMissing,
-    runEpisode: async (date) => void (await run({ date, force: false, root }, deps)),
-    applyContext: async (id) => void (await run({ date: id, contextOnly: true, force: false, root }, deps)),
-    rebuild: async () => void (await run({ contextOnly: true, rebuild: true, force: false, root }, deps)),
-    describe: describeFailure,
-    log: deps.log,
-  });
-
-  const costOf = async (id: string) => {
-    const full = await read(`${id}.json`);
-    const digest = await read(`${id}${DIGEST_SUFFIX}`);
-    return full.run.cost_usd + digest.run.cost_usd + digest.run.context_cost_usd;
+  // run() keeps going when context fails, so its reason has to be caught from the log.
+  const applyContext = async (id: string) => {
+    let skipped: string | undefined;
+    const log = (line: string) => {
+      if (line.startsWith(CONTEXT_SKIPPED)) skipped = line;
+      deps.log(line);
+    };
+    await run({ date: id, contextOnly: true, force: false, root }, { ...paying, log });
+    if (skipped) throw new Error(skipped);
   };
-  const costs = await Promise.all([...result.added, ...result.retried].map(costOf));
+
+  let result: DailyResult;
+  try {
+    result = await daily({
+      today: new Date().toISOString().slice(0, 10),
+      digestIds: () => digestIds(root),
+      storedEpisodes,
+      keptVideo: (id) => existsSync(join(root, "work", id, KEPT_ON_FORCE)),
+      needsContext: async (id) => {
+        const file = join(root, "output", `${id}${DIGEST_SUFFIX}`);
+        const digest = EpisodeDigest.parse(JSON.parse(await readFile(file, "utf8")));
+        return !digest.run.context_applied && digest.stories.some((s) => LINKED.includes(s.category));
+      },
+      findMissing: deps.findMissing,
+      runEpisode: async (date) => void (await run({ date, force: false, root }, paying)),
+      applyContext,
+      rebuild: async () => void (await run({ contextOnly: true, rebuild: true, force: false, root }, paying)),
+      outOfCredit: (error) => (error instanceof StepFailure ? error.cause : error) instanceof AccountLimitError,
+      describe: describeFailure,
+      log: deps.log,
+    });
+  } catch (error) {
+    const errors = [describeFailure(error)];
+    result = { ok: false, retried: [], added: [], caughtUp: [], rebuilt: false, notes: [], errors };
+  }
+
   const listed = (ids: string[]) => ids.join(",") || "-";
   const line = [
     new Date().toISOString(),
@@ -434,8 +453,8 @@ export async function runDaily(
     `retried=${listed(result.retried)}`,
     `context=${listed(result.caughtUp)}`,
     `rebuilt=${result.rebuilt ? "yes" : "no"}`,
-    `cost=$${costs.reduce((sum, cost) => sum + cost, 0).toFixed(2)}`,
-    ...result.errors.map((error) => error.replace(/\s+/g, " ")),
+    `cost=$${spent.toFixed(2)}`,
+    ...[...result.notes, ...result.errors].map((text) => text.replace(/\s+/g, " ")),
   ].join(" ");
   await mkdir(join(root, "data"), { recursive: true });
   await appendFile(join(root, "data", "daily.log"), `${line}\n`);

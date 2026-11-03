@@ -12,7 +12,8 @@ beforeEach(() => {
     digestIds: async () => [],
     storedEpisodes: () => [],
     keptVideo: () => false,
-    needsContext: async () => true,
+    needsContext: async (id) => !deps.storedEpisodes().includes(id),
+    outOfCredit: () => false,
     findMissing: vi.fn(async () => []),
     runEpisode: async (date) => void calls.push(`run ${date}`),
     applyContext: async (id) => void calls.push(`context ${id}`),
@@ -37,11 +38,11 @@ test("new dates run oldest first, then nothing else", async () => {
   expect(result).toMatchObject({ ok: true, added: ["2026-11-01", "2026-11-02"], rebuilt: false });
 });
 
-test("the search starts after the newest digest", async () => {
+test("the search looks 3 days back from the newest digest", async () => {
   deps.digestIds = async () => ["2026-10-30", "2026-10-31"];
   deps.storedEpisodes = () => ["2026-10-30", "2026-10-31"];
   await daily(deps);
-  expect(deps.findMissing).toHaveBeenCalledWith("2026-10-31");
+  expect(deps.findMissing).toHaveBeenCalledWith("2026-10-28");
 });
 
 test("no digests yet means only the latest episode", async () => {
@@ -54,11 +55,12 @@ test("nothing new is a success", async () => {
   expect(calls).toEqual([]);
 });
 
-test("at most 7 episodes run, and the rest are logged", async () => {
+test("at most 7 episodes run, and the rest are noted", async () => {
+  deps.today = "2026-11-30";
   deps.findMissing = async () => dates(9);
   const result = await daily(deps);
   expect(result.added).toHaveLength(7);
-  expect(lines.join("\n")).toMatch(/2 more/);
+  expect(result.notes.join()).toMatch(/2 more/);
 });
 
 test("a failed new date stops the later ones", async () => {
@@ -79,7 +81,7 @@ test("kept videos from the last 3 days are retried first", async () => {
   expect(calls.slice(0, 2)).toEqual(["run 2026-10-31", "run 2026-11-03"]);
   expect(calls).not.toContain("run 2026-10-30");
   expect(result.retried).toEqual(["2026-10-31"]);
-  expect(lines.join("\n")).toMatch(/2026-10-30.*gaps/);
+  expect(result.notes.join()).toMatch(/2026-10-30.*too old/);
 });
 
 test("a failed retry doesn't stop new dates", async () => {
@@ -187,7 +189,126 @@ test("secondary episodes are ignored for dates but still get context", async () 
   deps.keptVideo = () => true;
   deps.today = "2026-11-01";
   await daily(deps);
-  expect(deps.findMissing).toHaveBeenCalledWith("2026-10-31");
+  expect(deps.findMissing).toHaveBeenCalledWith("2026-10-28");
   expect(calls).toContain("context 2026-10-31-31-out-2026-3");
   expect(calls).not.toContain("run 2026-10-31-31-out-2026-3");
+});
+
+// Episodes that really land in storage, so the order of saves matters.
+function stateful(digests: string[], stored: string[]) {
+  const saved = new Set(stored);
+  const ids = new Set(digests);
+  deps.digestIds = async () => [...ids].sort();
+  deps.storedEpisodes = () => [...saved].sort();
+  deps.runEpisode = async (date) => {
+    calls.push(`run ${date}`);
+    ids.add(date);
+    saved.add(date);
+  };
+  deps.applyContext = async (id) => {
+    calls.push(`context ${id}`);
+    saved.add(id);
+  };
+}
+
+test("context that comes back after a newer episode ran still triggers a rebuild", async () => {
+  stateful(["2026-11-01", "2026-11-02"], ["2026-11-01"]);
+  deps.today = "2026-11-04";
+  deps.findMissing = async () => ["2026-11-03"];
+  const result = await daily(deps);
+  expect(calls).toEqual(["run 2026-11-03", "context 2026-11-02", "rebuild"]);
+  expect(result.rebuilt).toBe(true);
+});
+
+test("catching up several episodes in order needs no rebuild", async () => {
+  stateful(["2026-10-30", "2026-10-31", "2026-11-01"], []);
+  expect((await daily(deps)).rebuilt).toBe(false);
+});
+
+test("a stored episode whose context was skipped gets it again", async () => {
+  stateful(["2026-11-01"], ["2026-11-01"]);
+  let skipped = true;
+  deps.needsContext = async () => skipped;
+  deps.applyContext = async (id) => {
+    calls.push(`context ${id}`);
+    skipped = false;
+  };
+  expect(await daily(deps)).toMatchObject({ ok: true, caughtUp: ["2026-11-01"] });
+});
+
+test("a failed catch-up stops the later ones, and gives its reason", async () => {
+  stateful(["2026-10-31", "2026-11-01"], []);
+  deps.applyContext = async (id) => {
+    calls.push(`context ${id}`);
+    throw new Error("Context skipped: limit reached");
+  };
+  const result = await daily(deps);
+  expect(calls).toEqual(["context 2026-10-31"]);
+  expect(result.errors.join()).toMatch(/limit reached/);
+});
+
+test("running out of credit on a retry stops everything else", async () => {
+  stateful(["2026-11-01", "2026-11-02"], ["2026-11-01"]);
+  deps.keptVideo = (id) => id === "2026-11-02";
+  deps.outOfCredit = () => true;
+  deps.runEpisode = async (date) => {
+    calls.push(`run ${date}`);
+    throw new Error("limit");
+  };
+  deps.findMissing = vi.fn(async () => ["2026-11-03"]);
+  const result = await daily(deps);
+  expect(calls).toEqual(["run 2026-11-02"]);
+  expect(deps.findMissing).not.toHaveBeenCalled();
+  expect(result.ok).toBe(false);
+});
+
+test("running out of credit on a new episode skips catch-up and rebuild", async () => {
+  stateful(["2026-10-31"], []);
+  deps.outOfCredit = () => true;
+  deps.findMissing = async () => ["2026-11-01"];
+  deps.runEpisode = failOn("2026-11-01");
+  await daily(deps);
+  expect(calls).toEqual(["run 2026-11-01"]);
+});
+
+test("an episode that finishes with gaps is noted", async () => {
+  stateful([], []);
+  deps.findMissing = async () => ["2026-11-01"];
+  deps.keptVideo = () => true;
+  const result = await daily(deps);
+  expect(result.notes.join()).toMatch(/2026-11-01.*retried/);
+});
+
+test("an unreadable digest is an error for that day and doesn't stop the run", async () => {
+  stateful(["2026-10-31", "2026-11-01"], []);
+  deps.needsContext = async (id) => {
+    if (id === "2026-10-31") throw new Error("bad file");
+    return true;
+  };
+  const result = await daily(deps);
+  expect(calls).toContain("context 2026-11-01");
+  expect(result.errors.join()).toMatch(/bad file/);
+});
+
+test("a date after today is ignored and noted", async () => {
+  stateful(["2026-11-01"], ["2026-11-01"]);
+  deps.findMissing = async () => ["2026-11-02", "2026-11-12"];
+  const result = await daily(deps);
+  expect(result.added).toEqual(["2026-11-02"]);
+  expect(result.notes.join()).toMatch(/2026-11-12/);
+});
+
+test("an episode listed after a newer one still runs, and triggers a rebuild", async () => {
+  stateful(["2026-10-31", "2026-11-03"], ["2026-10-31", "2026-11-03"]);
+  deps.today = "2026-11-04";
+  deps.findMissing = async () => ["2026-11-01", "2026-11-03"];
+  const result = await daily(deps);
+  expect(calls).toEqual(["run 2026-11-01", "rebuild"]);
+  expect(result.rebuilt).toBe(true);
+});
+
+test("dates older than the first digest are never fetched", async () => {
+  stateful(["2026-11-01"], ["2026-11-01"]);
+  deps.findMissing = async () => ["2026-10-30", "2026-10-31", "2026-11-01"];
+  expect((await daily(deps)).added).toEqual([]);
 });

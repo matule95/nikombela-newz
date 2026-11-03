@@ -2,6 +2,8 @@ import { daysBefore } from "./store.js";
 
 export const RETRY_DAYS = 3;
 export const MAX_CATCH_UP = 7;
+// STV sometimes lists a day after the one that followed it.
+const LATE_LISTING_DAYS = 3;
 
 const DATE_ID = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -10,12 +12,13 @@ export interface DailyDeps {
   digestIds: () => Promise<string[]>;
   storedEpisodes: () => string[];
   keptVideo: (id: string) => boolean;
-  // A digest with no news or sports has nothing to store, so it never counts as missing.
+  // False for a digest with its context, and for one with no news or sports to link.
   needsContext: (id: string) => Promise<boolean>;
   findMissing: (after: string | null) => Promise<string[]>;
   runEpisode: (date: string) => Promise<void>;
   applyContext: (id: string) => Promise<void>;
   rebuild: () => Promise<void>;
+  outOfCredit: (error: unknown) => boolean;
   describe: (error: unknown) => string;
   log: (line: string) => void;
 }
@@ -26,64 +29,108 @@ export interface DailyResult {
   added: string[];
   caughtUp: string[];
   rebuilt: boolean;
+  notes: string[];
   errors: string[];
 }
 
 export async function daily(deps: DailyDeps): Promise<DailyResult> {
-  const result: DailyResult = { ok: true, retried: [], added: [], caughtUp: [], rebuilt: false, errors: [] };
-  const fail = (what: string, error: unknown) => result.errors.push(`${what}: ${deps.describe(error)}`);
-  const newestStored = deps.storedEpisodes().at(-1) ?? "";
+  const result: DailyResult = {
+    ok: true,
+    retried: [],
+    added: [],
+    caughtUp: [],
+    rebuilt: false,
+    notes: [],
+    errors: [],
+  };
+  let needsRebuild = false;
+  let stopped = false;
+
+  const note = (line: string) => {
+    deps.log(line);
+    result.notes.push(line);
+  };
+  const fail = (what: string, error: unknown) => {
+    result.errors.push(`${what}: ${deps.describe(error)}`);
+    stopped ||= deps.outOfCredit(error);
+  };
+  // Anything saved behind the newest episode could have been linked by later stories.
+  const save = async (id: string, work: () => Promise<void>) => {
+    const late = id < (deps.storedEpisodes().at(-1) ?? "");
+    await work();
+    needsRebuild ||= late;
+  };
+  const finished = () => {
+    result.ok = result.errors.length === 0;
+    return result;
+  };
+
   const dates = (await deps.digestIds()).filter((id) => DATE_ID.test(id));
 
   const retryFrom = daysBefore(deps.today, RETRY_DAYS);
   for (const date of dates.filter(deps.keptVideo)) {
     if (date < retryFrom) {
-      deps.log(`${date} still has gaps or failed stories, and is too old to retry.`);
+      note(`${date} still has gaps or failed stories, and is too old to retry.`);
       continue;
     }
     try {
-      await deps.runEpisode(date);
+      await save(date, () => deps.runEpisode(date));
       result.retried.push(date);
+      if (deps.keptVideo(date)) note(`${date} still has gaps or failed stories, and will be retried.`);
     } catch (error) {
       fail(date, error);
+      if (stopped) return finished();
     }
   }
 
-  let missing: string[] = [];
+  let listed: string[] = [];
   try {
-    missing = await deps.findMissing(dates.at(-1) ?? null);
+    const newest = dates.at(-1);
+    listed = await deps.findMissing(newest ? daysBefore(newest, LATE_LISTING_DAYS) : null);
   } catch (error) {
     fail("search", error);
+    if (stopped) return finished();
   }
-  if (missing.length > MAX_CATCH_UP) {
-    deps.log(`${missing.length - MAX_CATCH_UP} more episodes will run next time.`);
-  }
+  const first = dates[0] ?? "";
+  const ahead = listed.filter((date) => date > deps.today);
+  if (ahead.length > 0) note(`Ignored dates after today, probably typing errors: ${ahead.join(", ")}.`);
+  const missing = listed.filter((date) => date > first && date <= deps.today && !dates.includes(date));
+  if (missing.length > MAX_CATCH_UP) note(`${missing.length - MAX_CATCH_UP} more episodes will run next time.`);
   for (const date of missing.slice(0, MAX_CATCH_UP)) {
     try {
-      await deps.runEpisode(date);
+      await save(date, () => deps.runEpisode(date));
       result.added.push(date);
+      if (deps.keptVideo(date)) note(`${date} finished with gaps or failed stories, and will be retried.`);
     } catch (error) {
       // A story only links to earlier ones, so later dates must wait for this one.
       fail(date, error);
       break;
     }
   }
+  if (stopped) return finished();
 
-  const stored = new Set(deps.storedEpisodes());
-  for (const id of (await deps.digestIds()).filter((digest) => !stored.has(digest))) {
-    if (!(await deps.needsContext(id))) continue;
+  for (const id of await deps.digestIds()) {
     try {
-      await deps.applyContext(id);
+      if (!(await deps.needsContext(id))) continue;
     } catch (error) {
       fail(id, error);
       continue;
     }
-    if (deps.storedEpisodes().includes(id)) result.caughtUp.push(id);
-    else result.errors.push(`${id}: context is still missing.`);
+    try {
+      await save(id, () => deps.applyContext(id));
+    } catch (error) {
+      fail(id, error);
+      break;
+    }
+    if (await deps.needsContext(id)) {
+      result.errors.push(`${id}: context is still missing.`);
+      break;
+    }
+    result.caughtUp.push(id);
   }
+  if (stopped) return finished();
 
-  // Anything saved behind the newest episode could have been linked by later stories.
-  if ([...result.retried, ...result.added, ...result.caughtUp].some((id) => id < newestStored)) {
+  if (needsRebuild) {
     try {
       await deps.rebuild();
       result.rebuilt = true;
@@ -91,7 +138,5 @@ export async function daily(deps: DailyDeps): Promise<DailyResult> {
       fail("rebuild", error);
     }
   }
-
-  result.ok = result.errors.length === 0;
-  return result;
+  return finished();
 }

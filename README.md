@@ -47,7 +47,7 @@ Every day, process whatever is new:
 npm run daily
 ```
 
-This retries recent episodes that had gaps or failed stories, runs every new episode, oldest first (up to 7 at a time), retries any skipped context, and rebuilds the links if an older episode was saved late. If a new episode fails, later ones wait for the next run, so the history stays in order. Each run adds a line to `data/daily.log` and exits with 1 if something failed.
+This retries recent episodes that had gaps or failed stories, runs every new episode, oldest first (up to 7 at a time), retries any skipped context, and rebuilds the links if an older episode was saved late. If a new episode fails, later ones wait for the next run, so the history stays in order. To get past an episode that can never work, run a later date with `npm run news -- --date`. Each run adds a line to `data/daily.log` with what it spent, and exits with 1 if something failed. If the account runs out of credit, it stops and the next run resumes.
 
 To run it automatically, open PowerShell and register a scheduled task. This isn't done for you, and the computer must be on and signed in. If it misses the time, it runs as soon as it can.
 

@@ -45,10 +45,13 @@ export class CostLedger {
   private current = "unnamed";
   private saving: Promise<void> = Promise.resolve();
 
-  private constructor(private readonly checkpoint: Checkpoint) {}
+  private constructor(
+    private readonly checkpoint: Checkpoint,
+    private readonly onSpend?: (usd: number) => void,
+  ) {}
 
-  static async load(checkpoint: Checkpoint): Promise<CostLedger> {
-    const ledger = new CostLedger(checkpoint);
+  static async load(checkpoint: Checkpoint, onSpend?: (usd: number) => void): Promise<CostLedger> {
+    const ledger = new CostLedger(checkpoint, onSpend);
     if (await checkpoint.has(COST_CHECKPOINT)) {
       const saved = await checkpoint.read(
         COST_CHECKPOINT,
@@ -83,6 +86,7 @@ export class CostLedger {
 
   add(usd: number, tokens?: TokenCounts): Promise<void> {
     this.total += usd;
+    this.onSpend?.(usd);
     const step = this.step();
     step.usd += usd;
     step.calls += 1;

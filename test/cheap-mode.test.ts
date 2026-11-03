@@ -106,7 +106,7 @@ test("each paid step reports the running cost", async () => {
     digest: vi.fn(async () => ({
       episode: { date: "2026-10-31", title: "t", url: URL_OK },
       stories: [],
-      run: { model: "m", cost_usd: 0, context_cost_usd: 0, failed_stories: [], steps: {}, generated_at: "2026-11-02T08:00:00Z" },
+      run: { model: "m", cost_usd: 0, context_cost_usd: 0, failed_stories: [], context_applied: false, steps: {}, generated_at: "2026-11-02T08:00:00Z" },
     })),
     context: async (_d, _id, input) => input,
     cleanupMedia: async () => {},

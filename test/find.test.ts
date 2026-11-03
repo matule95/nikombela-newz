@@ -88,3 +88,8 @@ test("findMissing with no date reads one page and gives the latest", async () =>
   expect(await findMissing(page, null)).toEqual(["2026-11-01"]);
   expect(goto).toHaveBeenCalledTimes(1);
 });
+
+test("findMissing fails when the show page lists nothing", async () => {
+  const { page } = fakePage([[]]);
+  await expect(findMissing(page, null)).rejects.toThrow(/no episodes/i);
+});

@@ -33,7 +33,7 @@ const story = (extra: Partial<DigestStory> = {}): DigestStory => ({
 const digest = (stories: DigestStory[], run: Partial<EpisodeDigest["run"]> = {}): EpisodeDigest => ({
   episode: { date: "2026-11-01", title: "01 Nov. 2026", url: "https://www.stvplay.co.mz/x" },
   stories,
-  run: { model: "m", cost_usd: 0.27, context_cost_usd: 0.02, failed_stories: [], steps: {}, generated_at: "x", ...run },
+  run: { model: "m", cost_usd: 0.27, context_cost_usd: 0.02, failed_stories: [], context_applied: false, steps: {}, generated_at: "x", ...run },
 });
 
 const entry = (id: string): IndexEntry => ({ id, date: id, stories: 10, quick: 2 });

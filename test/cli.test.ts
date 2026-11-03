@@ -60,6 +60,7 @@ const digestResult = {
     cost_usd: 0,
     context_cost_usd: 0,
     failed_stories: [],
+    context_applied: false,
     steps: {},
     generated_at: "2026-11-02T08:00:00Z",
   },
@@ -128,6 +129,51 @@ test("runDaily runs a new episode and logs its cost", async () => {
   expect(await runDaily(root, { ...deps, findMissing: async () => ["2026-10-31"] })).toBe(true);
   expect(calls).toContain("digest");
   expect(readFileSync(join(root, "data", "daily.log"), "utf8")).toMatch(/ ok new=2026-10-31 /);
+});
+
+test("runDaily logs what was spent, even when the run fails", async () => {
+  deps.hear = vi.fn(async (shared) => {
+    await (shared.or as unknown as { ledger: CostLedger }).ledger.add(0.5);
+    return { segments: [seg], gaps: [] };
+  });
+  deps.summarise = vi.fn(async () => {
+    throw new Error("nope");
+  });
+  expect(await runDaily(root, { ...deps, findMissing: async () => ["2026-10-31"] })).toBe(false);
+  expect(readFileSync(join(root, "data", "daily.log"), "utf8")).toMatch(/cost=\$0\.50/);
+});
+
+const savedDigest = (stories: object[]) => JSON.stringify({ ...digestResult, stories });
+const newsStory = {
+  order: 1, category: "news", headline: "h", in_brief: "b", key_points: ["p"], who: [], where: [], numbers: [],
+  quote: null, why_it_matters: null, what_next: null, extra_from_web: [], disputed: [], sources: [],
+  based_on: null, start_s: 0, end_s: 1,
+};
+
+test("runDaily logs why context failed", async () => {
+  await mkdir(join(root, "output"));
+  await writeFile(join(root, "output", "2026-10-30-digest.json"), savedDigest([newsStory]));
+  deps.context = vi.fn(async () => {
+    throw new Error("OpenRouter limit reached");
+  });
+  expect(await runDaily(root, { ...deps, findMissing: async () => [] })).toBe(false);
+  expect(readFileSync(join(root, "data", "daily.log"), "utf8")).toMatch(/OpenRouter limit reached/);
+});
+
+test("runDaily still writes its line when a digest can't be read", async () => {
+  await mkdir(join(root, "output"));
+  await writeFile(join(root, "output", "2026-10-30-digest.json"), "not json");
+  expect(await runDaily(root, { ...deps, findMissing: async () => [] })).toBe(false);
+  expect(readFileSync(join(root, "data", "daily.log"), "utf8")).toMatch(/ failed /);
+});
+
+test("runDaily stops when the account is out of credit", async () => {
+  deps.hear = vi.fn(async () => {
+    throw new AccountLimitError("limit");
+  });
+  const findMissing = async () => ["2026-10-30", "2026-10-31"];
+  await runDaily(root, { ...deps, findMissing });
+  expect(deps.hear).toHaveBeenCalledTimes(1);
 });
 
 test("steps run in spec order", async () => {

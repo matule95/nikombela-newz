@@ -133,6 +133,7 @@ export const EpisodeDigest = z.object({
     cost_usd: z.number(),
     context_cost_usd: z.number().default(0),
     failed_stories: z.array(z.number().int()).default([]),
+    context_applied: z.boolean().default(false),
     steps: StepCosts.default({}),
     generated_at: z.string(),
   }),

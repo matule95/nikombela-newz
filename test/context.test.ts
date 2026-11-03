@@ -41,7 +41,7 @@ const story = (order: number, headline: string, extra: Partial<DigestStory> = {}
 const digest = (date: string, stories: DigestStory[]): EpisodeDigest => ({
   episode: { date, title: date, url: "u" },
   stories,
-  run: { model: "m", cost_usd: 0.1, context_cost_usd: 0, failed_stories: [], steps: {}, generated_at: "x" },
+  run: { model: "m", cost_usd: 0.1, context_cost_usd: 0, failed_stories: [], context_applied: false, steps: {}, generated_at: "x" },
 });
 
 const same = { verdict: "same_event", evidence_today: "FEMATRO", evidence_past: "FEMATRO", confident: true, reason: "" };

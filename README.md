@@ -1,6 +1,6 @@
 # Nikombela Newz
 
-Turns an episode of STV's *Jornal da Noite* into two JSON files: a full record with a verbatim transcript, on-screen information, web sources and a summary for every story, and a short digest that is quick to read.
+Turns an episode of STV's *Jornal da Noite* into a daily page you can read in about two minutes, and two JSON files behind it: a full record with a verbatim transcript, on-screen information, web sources and a summary for every story, and a short digest.
 
 Everything generated is in Portuguese. Transcripts and quotes stay in the language each speaker used.
 
@@ -17,14 +17,15 @@ Everything generated is in Portuguese. Transcripts and quotes stay in the langua
 | storify | Names the speakers and splits the show into stories | `anthropic/claude-sonnet-5.5` |
 | research | Searches the web for each story | `perplexity/sonar` |
 | summarise | Summarises each story and keeps only sources about it | `anthropic/claude-sonnet-5.5` |
-| context | Links stories to earlier coverage and adds background to the digest | `baai/bge-m3`, `anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5` |
 | digest | Writes the short version of each story | `anthropic/claude-sonnet-5.5` |
+| context | Links stories to earlier coverage and adds background to the digest | `baai/bge-m3`, `anthropic/claude-haiku-5.5`, `anthropic/claude-sonnet-5.5` |
+| page | Builds the daily page from the digest | code only |
 
 Claude never rewrites the transcript. Code assigns the original text to stories, so it stays verbatim. In the digest, code checks each quote word for word against what that speaker said, and removes it if it doesn't match.
 
 ## Setup
 
-You need Node.js 22 or later, ffmpeg on your PATH, Microsoft Edge, an STV Play subscription and an OpenRouter key.
+You need Node.js 22.13 or later, ffmpeg on your PATH, Microsoft Edge, an STV Play subscription and an OpenRouter key.
 
 ```bash
 npm install
@@ -40,7 +41,24 @@ npm run login
 
 ## Usage
 
-Latest episode:
+Every day, process whatever is new:
+
+```bash
+npm run daily
+```
+
+This retries recent episodes that had gaps or failed stories, runs every new episode, oldest first (up to 7 at a time), retries any skipped context, and rebuilds the links if an older episode was saved late. If a new episode fails, later ones wait for the next run, so the history stays in order. Each run adds a line to `data/daily.log` and exits with 1 if something failed.
+
+To run it automatically, open PowerShell and register a scheduled task. This isn't done for you, and the computer must be on and signed in. If it misses the time, it runs as soon as it can.
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "npm.cmd" -Argument "run daily" -WorkingDirectory "D:\Projects\nikombela-newz"
+$trigger = New-ScheduledTaskTrigger -Daily -At 07:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
+Register-ScheduledTask -TaskName "Nikombela Newz" -Action $action -Trigger $trigger -Settings $settings
+```
+
+Latest episode only:
 
 ```bash
 npm run news
@@ -70,11 +88,15 @@ Build a digest for an episode you've already run, with no video or re-download:
 npm run digest -- --date 2026-10-31
 ```
 
-The full record is written to `output/<date>.json`, and the digest to `output/<date>-digest.json`. Each file shows what it cost and which models were used. In the full record, `quality` lists any audio or visual gaps.
+Open `output/index.html` to see every day, or `output/<date>.html` for one. Each page puts developing stories first and shows one line per story, with the details a click away. Nothing on it calls a model.
 
-Each digest story has `in_brief`, up to 5 `key_points`, `who`, `where`, `numbers`, a verbatim `quote`, `why_it_matters`, `what_next`, `extra_from_web`, `disputed` and `sources`. Ads and programme segments are left out.
+The full record is written to `output/<date>.json`, and the digest to `output/<date>-digest.json`. Both show what they cost, and `run.steps` breaks that down by step, with calls, retries and tokens. In the full record, `quality` lists any audio or visual gaps and `failed_stories`, the stories a model couldn't handle. A failed story doesn't stop the run: the video is kept, and the next run retries only that story.
 
-When a story continues or echoes earlier coverage, its digest entry also has `status`, `context`, `what_changed`, `timeline` and `related`. They stay empty when nothing is strongly related, and every link needs quoted evidence from both stories. Stories are kept in `data/news.db`, and rejected links are logged there too. If this step fails, the run prints `Context skipped` and the normal digest stays as it was.
+Each digest story has `in_brief`, up to 5 `key_points`, `who`, `where`, `numbers`, a verbatim `quote`, `why_it_matters`, `what_next`, `extra_from_web`, `disputed` and `sources`. A story of 10 minutes or more gets up to 10 key points and a fuller position for each person. Ads and programme segments are left out.
+
+`to_verify` flags a story that treats an old year as the present, which may be a mishearing or old footage. It's a narrow check, so it will miss some cases.
+
+When a story continues or echoes earlier coverage, its digest entry also has `status`, `context`, `what_changed`, `timeline` and `related`. They stay empty when nothing is strongly related, and every link needs quoted evidence from both stories. Related stories need a similarity of 0.55 or more to be shown. `also_in_episode` points to a very similar story in the same episode, usually a debate and the report it discusses. Stories are kept in `data/news.db`, and rejected links are logged there too. If this step fails, the run prints `Context skipped` and the normal digest stays as it was.
 
 Add context to a saved digest:
 
@@ -82,7 +104,7 @@ Add context to a saved digest:
 npm run context -- --date 2026-10-31
 ```
 
-A story only links to earlier ones, so after running an older episode, rebuild the database in date order:
+A story only links to earlier ones, so after running an older episode by hand, rebuild the database in date order. `npm run daily` does this for you:
 
 ```bash
 npm run context -- --rebuild
@@ -132,4 +154,4 @@ npm run typecheck
 
 ## Status
 
-Episodes of 42, 60 and 92 minutes have been run end to end. A long studio analysis currently counts as one story, so its digest entry is short for its length.
+Episodes of 42, 60 and 92 minutes have been run end to end. A long studio analysis counts as one story, with a fuller digest entry.

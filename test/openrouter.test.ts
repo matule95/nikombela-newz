@@ -57,6 +57,60 @@ test("sends usage.include and records usage.cost", async () => {
   expect(ledger.total).toBeCloseTo(0.02);
 });
 
+test("the ledger totals usd, calls and tokens by step", async () => {
+  ledger.begin("hear");
+  await ledger.add(0.1, { prompt: 100, completion: 20, reasoning: 5 });
+  await ledger.add(0.2, { prompt: 50, completion: 10, reasoning: 0 });
+  ledger.begin("see");
+  await ledger.add(0.3);
+  expect(ledger.steps.hear).toEqual({
+    usd: expect.closeTo(0.3),
+    calls: 2,
+    retries: 0,
+    prompt_tokens: 150,
+    completion_tokens: 30,
+    reasoning_tokens: 5,
+  });
+  expect(ledger.steps.see?.calls).toBe(1);
+  expect(ledger.total).toBeCloseTo(0.6);
+});
+
+test("step totals survive a reload", async () => {
+  ledger.begin("hear");
+  await ledger.add(0.1);
+  const reloaded = await CostLedger.load(checkpoint);
+  expect(reloaded.steps.hear?.usd).toBeCloseTo(0.1);
+});
+
+test("a cost file with only a total still loads", async () => {
+  await checkpoint.write("cost", { total: 1.5 });
+  const reloaded = await CostLedger.load(checkpoint);
+  expect(reloaded.total).toBe(1.5);
+  expect(reloaded.steps).toEqual({});
+});
+
+test("a repeated attempt counts as a retry", async () => {
+  const { or } = client([reply("not json"), reply('{"ok":true}')]);
+  ledger.begin("digest");
+  await call(or);
+  expect(ledger.steps.digest).toMatchObject({ retries: 1, calls: 2 });
+});
+
+test("token counts are read from usage, and a missing field counts as zero", async () => {
+  const { or } = client([reply("hello", { usage: { cost: 0.01, prompt_tokens: 10, completion_tokens: 4 } })]);
+  ledger.begin("digest");
+  await or.chatText({ model: "m", messages });
+  expect(ledger.steps.digest).toMatchObject({ prompt_tokens: 10, completion_tokens: 4, reasoning_tokens: 0 });
+});
+
+test("reasoning tokens are read from usage", async () => {
+  const usage = { cost: 0.01, completion_tokens_details: { reasoning_tokens: 7 } };
+  const { or } = client([reply("hello", { usage })]);
+  ledger.begin("digest");
+  await or.chatText({ model: "m", messages });
+  expect(ledger.steps.digest?.reasoning_tokens).toBe(7);
+});
+
 test("sends the key as a bearer token", async () => {
   const { or, fake } = client([reply('{"ok":true}')]);
   await call(or);

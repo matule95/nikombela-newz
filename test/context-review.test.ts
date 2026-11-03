@@ -17,12 +17,12 @@ const story = (order: number, headline: string): DigestStory => ({
   order, category: "news", headline, in_brief: `${headline} segundo a FEMATRO`, key_points: ["ponto"],
   who: [], where: ["Maputo"], numbers: [], quote: null, why_it_matters: null, what_next: null,
   extra_from_web: [], disputed: [], sources: [], based_on: "broadcast_only", start_s: 0, end_s: 1,
-  status: "novo", context: null, what_changed: null, timeline: [], related: [],
+  status: "novo", context: null, what_changed: null, timeline: [], related: [], also_in_episode: [], to_verify: [],
 });
 const digest = (date: string, stories: DigestStory[]): EpisodeDigest => ({
   episode: { date, title: date, url: "u" },
   stories,
-  run: { model: "m", cost_usd: 0, context_cost_usd: 0, generated_at: "x" },
+  run: { model: "m", cost_usd: 0, context_cost_usd: 0, failed_stories: [], steps: {}, generated_at: "x" },
 });
 const same = { verdict: "same_event", evidence_today: "FEMATRO", evidence_past: "FEMATRO", confident: true, reason: "" };
 

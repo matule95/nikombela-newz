@@ -77,7 +77,7 @@ test("an old digest parses with empty context fields", () => {
   };
   const digest = EpisodeDigest.parse(old);
   expect(digest.stories[0]).toMatchObject({
-    status: "novo", context: null, what_changed: null, timeline: [], related: [],
+    status: "novo", context: null, what_changed: null, timeline: [], related: [], also_in_episode: [], to_verify: [],
   });
   expect(digest.run.context_cost_usd).toBe(0);
 });

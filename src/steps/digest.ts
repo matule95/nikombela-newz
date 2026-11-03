@@ -78,6 +78,8 @@ export function buildDigestStory(story: Story, draft: DigestDraft): DigestStory 
     what_changed: null,
     timeline: [],
     related: [],
+    also_in_episode: [],
+    to_verify: [],
   };
 }
 

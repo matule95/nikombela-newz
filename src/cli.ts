@@ -11,7 +11,7 @@ import { type Config, loadConfig } from "./config.js";
 import type { Selection } from "./dates.js";
 import { checkTools } from "./ffmpeg.js";
 import { AccountLimitError, CostLedger, OpenRouter } from "./openrouter.js";
-import { EpisodeDigest, EpisodeOutput, Story } from "./schema.js";
+import { EpisodeDigest, EpisodeOutput, type StepCost, Story } from "./schema.js";
 import { contextEpisode } from "./steps/context.js";
 import { digestEpisode } from "./steps/digest.js";
 import { downloadEpisode } from "./steps/download.js";
@@ -131,6 +131,9 @@ export function describeFailure(error: unknown): string {
   return `${prefix}${message}`;
 }
 
+const stepLine = (name: string, s: StepCost) =>
+  `  ${name}: $${s.usd.toFixed(2)}, ${s.calls} calls, ${s.retries} retries`;
+
 async function clearProgress(workDir: string): Promise<void> {
   if (!existsSync(workDir)) return;
   const entries = (await readdir(workDir)).filter((name) => name !== KEPT_ON_FORCE);
@@ -148,10 +151,12 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     // Its own folder, so the digest reports its own cost and can be built from a past output.
     const checkpoint = new Checkpoint(join(workFor(id), DIGEST_DIR));
     const ledger = await CostLedger.load(checkpoint);
+    ledger.begin(DIGEST_DIR);
     const or = new OpenRouter(config.openrouterApiKey, ledger);
     const digest = await deps.digest({ or, config, checkpoint, costUsd: () => ledger.total }, output);
     const path = join(root, "output", `${id}${DIGEST_SUFFIX}`);
-    await writeOutput(path, digest);
+    await writeOutput(path, { ...digest, run: { ...digest.run, steps: { ...digest.run.steps, ...ledger.steps } } });
+    for (const [name, cost] of Object.entries(ledger.steps)) deps.log(stepLine(name, cost));
     return path;
   };
 
@@ -166,6 +171,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     const dir = join(workFor(id), CONTEXT_DIR);
     await rm(dir, { recursive: true, force: true });
     const ledger = await CostLedger.load(new Checkpoint(dir));
+    ledger.begin(CONTEXT_DIR);
     const or = new OpenRouter(config.openrouterApiKey, ledger);
     const updated = await deps.context(
       { or, config, dbPath: path, costUsd: () => ledger.total, log: deps.log },
@@ -174,7 +180,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     );
     const linked = updated.stories.filter((s) => s.timeline.length > 0 || s.related.length > 0).length;
     deps.log(`Context: ${linked} of ${updated.stories.length} stories linked, $${ledger.total.toFixed(2)}`);
-    return updated;
+    return { ...updated, run: { ...updated.run, steps: { ...updated.run.steps, ...ledger.steps } } };
   };
 
   // The digest file is only replaced once the step has fully succeeded.
@@ -280,6 +286,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     return deps.download(selection, workDir);
   });
   const paid = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+    ledger.begin(name);
     const result = await step(name, fn);
     deps.log(`  $${ledger.total.toFixed(2)} so far`);
     return result;
@@ -316,6 +323,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
       visualGaps: seen.gaps,
       models: config.models,
       costUsd: ledger.total,
+      steps: ledger.steps,
       generatedAt: new Date().toISOString(),
     });
     await writeOutput(outputPath, built);
@@ -325,6 +333,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   deps.log("[context]");
   await tryContext(id);
 
+  for (const [name, cost] of Object.entries(ledger.steps)) deps.log(stepLine(name, cost));
   deps.log(`Digest: ${digestPath}`);
   deps.log(`Done: ${outputPath} (${summarised.length} stories, $${ledger.total.toFixed(2)})`);
   if (heard.gaps.length > 0 || seen.gaps.length > 0) {

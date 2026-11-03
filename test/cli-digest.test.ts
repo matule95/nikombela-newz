@@ -10,13 +10,13 @@ import type { EpisodeOutput } from "../src/schema.js";
 const digestResult = {
   episode: { date: "2026-10-31", title: "31 Out 2026", url: "https://x/ep" },
   stories: [],
-  run: { model: "m", cost_usd: 0, context_cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
+  run: { model: "m", cost_usd: 0, context_cost_usd: 0, failed_stories: [], steps: {}, generated_at: "2026-11-02T08:00:00Z" },
 };
 const saved: EpisodeOutput = {
   episode: { date: "2026-10-31", date_confidence: "high", title: "31 Out 2026", url: "https://x/ep", duration_s: 2506, alternatives: [] },
   stories: [],
-  quality: { audio_gaps: [], visual_gaps: [], uncertain_segments: 0 },
-  run: { models: {}, cost_usd: 1, generated_at: "2026-11-02T08:00:00Z" },
+  quality: { audio_gaps: [], visual_gaps: [], uncertain_segments: 0, failed_stories: [] },
+  run: { models: {}, cost_usd: 1, steps: {}, generated_at: "2026-11-02T08:00:00Z" },
 };
 const notCalled = () =>
   vi.fn(async () => {

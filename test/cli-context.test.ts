@@ -18,7 +18,7 @@ const selection: Selection = {
 const digest = (date: string): EpisodeDigest => ({
   episode: { date, title: date, url: URL_OK },
   stories: [],
-  run: { model: "m", cost_usd: 0, context_cost_usd: 0, generated_at: "x" },
+  run: { model: "m", cost_usd: 0, context_cost_usd: 0, failed_stories: [], steps: {}, generated_at: "x" },
 });
 
 let root: string;

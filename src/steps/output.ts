@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Selection } from "../dates.js";
-import { EpisodeOutput, type Gap, type Story } from "../schema.js";
+import { EpisodeOutput, type Gap, type StepCosts, type Story } from "../schema.js";
 
 const MEDIA = ["video.mp4", "video.part.mp4", "chunks", "frames"];
 
@@ -14,6 +14,7 @@ export function buildOutput(input: {
   visualGaps: Gap[];
   models: Record<string, string>;
   costUsd: number;
+  steps: StepCosts;
   generatedAt: string;
 }): EpisodeOutput {
   const { selection } = input;
@@ -31,8 +32,9 @@ export function buildOutput(input: {
       audio_gaps: input.audioGaps,
       visual_gaps: input.visualGaps,
       uncertain_segments: input.stories.flatMap((s) => s.transcript).filter((s) => s.uncertain).length,
+      failed_stories: [],
     },
-    run: { models: input.models, cost_usd: input.costUsd, generated_at: input.generatedAt },
+    run: { models: input.models, cost_usd: input.costUsd, steps: input.steps, generated_at: input.generatedAt },
   });
 }
 

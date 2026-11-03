@@ -37,6 +37,19 @@ export type Speaker = z.infer<typeof Speaker>;
 export const Source = z.object({ title: z.string(), url: z.string() });
 export type Source = z.infer<typeof Source>;
 
+export const StepCost = z.object({
+  usd: z.number(),
+  calls: z.number(),
+  retries: z.number(),
+  prompt_tokens: z.number(),
+  completion_tokens: z.number(),
+  reasoning_tokens: z.number(),
+});
+export type StepCost = z.infer<typeof StepCost>;
+
+export const StepCosts = z.record(z.string(), StepCost);
+export type StepCosts = z.infer<typeof StepCosts>;
+
 export const Story = z.object({
   order: z.number().int(),
   headline: z.string(),
@@ -70,10 +83,12 @@ export const EpisodeOutput = z.object({
     audio_gaps: z.array(Gap),
     visual_gaps: z.array(Gap),
     uncertain_segments: z.number().int(),
+    failed_stories: z.array(z.number().int()).default([]),
   }),
   run: z.object({
     models: z.record(z.string(), z.string()),
     cost_usd: z.number(),
+    steps: StepCosts.default({}),
     generated_at: z.string(),
   }),
 });
@@ -105,6 +120,8 @@ export const DigestStory = z.object({
   what_changed: z.string().nullable().default(null),
   timeline: z.array(StoryRefEntry).default([]),
   related: z.array(StoryRefEntry).default([]),
+  also_in_episode: z.array(StoryRefEntry).default([]),
+  to_verify: z.array(z.string()).default([]),
 });
 export type DigestStory = z.infer<typeof DigestStory>;
 
@@ -115,6 +132,8 @@ export const EpisodeDigest = z.object({
     model: z.string(),
     cost_usd: z.number(),
     context_cost_usd: z.number().default(0),
+    failed_stories: z.array(z.number().int()).default([]),
+    steps: StepCosts.default({}),
     generated_at: z.string(),
   }),
 });

@@ -49,8 +49,8 @@ const draft: DigestDraft = {
 const output = (stories: Story[]): EpisodeOutput => ({
   episode: { date: "2026-10-31", date_confidence: "high", title: "31 Out 2026", url: "https://x/ep", duration_s: 2506, alternatives: [] },
   stories,
-  quality: { audio_gaps: [], visual_gaps: [], uncertain_segments: 0 },
-  run: { models: {}, cost_usd: 1, generated_at: "2026-11-02T08:00:00Z" },
+  quality: { audio_gaps: [], visual_gaps: [], uncertain_segments: 0, failed_stories: [] },
+  run: { models: {}, cost_usd: 1, steps: {}, generated_at: "2026-11-02T08:00:00Z" },
 });
 
 test("a quote spanning two segments counts as verbatim", () => {

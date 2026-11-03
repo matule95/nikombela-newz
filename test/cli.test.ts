@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { SignedOutError } from "../src/browser.js";
 import { describeFailure, parseArgs, type RunDeps, run } from "../src/cli.js";
 import { loadConfig } from "../src/config.js";
 import type { Selection } from "../src/dates.js";
-import { AccountLimitError } from "../src/openrouter.js";
+import { AccountLimitError, type CostLedger } from "../src/openrouter.js";
 
 const URL_OK = "https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/31-out-2026-3";
 
@@ -55,7 +55,14 @@ const built = {
 const digestResult = {
   episode: { date: "2026-10-31", title: "31 Out 2026", url: URL_OK },
   stories: [],
-  run: { model: "m", cost_usd: 0, context_cost_usd: 0, generated_at: "2026-11-02T08:00:00Z" },
+  run: {
+    model: "m",
+    cost_usd: 0,
+    context_cost_usd: 0,
+    failed_stories: [],
+    steps: {},
+    generated_at: "2026-11-02T08:00:00Z",
+  },
 };
 
 let root: string;
@@ -99,6 +106,26 @@ test("steps run in spec order", async () => {
     "checkTools", "find", "download", "hear", "see", "storify", "research", "summarise", "digest", "cleanup",
   ]);
   expect(existsSync(join(root, "output", "2026-10-31.json"))).toBe(true);
+});
+
+test("step costs reach the output when a step spends", async () => {
+  deps.hear = vi.fn(async (shared) => {
+    await (shared.or as unknown as { ledger: CostLedger }).ledger.add(0.5);
+    return { segments: [seg], gaps: [] };
+  });
+  await run({ force: false, root }, deps);
+  const output = JSON.parse(readFileSync(join(root, "output", "2026-10-31.json"), "utf8"));
+  expect(output.run.steps.hear).toMatchObject({ usd: 0.5, calls: 1 });
+});
+
+test("step costs reach the digest when the digest step spends", async () => {
+  deps.digest = vi.fn(async ({ or }) => {
+    await (or as unknown as { ledger: CostLedger }).ledger.add(0.25);
+    return digestResult;
+  });
+  await run({ force: false, root }, deps);
+  const digest = JSON.parse(readFileSync(join(root, "output", "2026-10-31-digest.json"), "utf8"));
+  expect(digest.run.steps.digest).toMatchObject({ usd: 0.25, calls: 1 });
 });
 
 test("a failed run keeps media", async () => {

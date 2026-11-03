@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { EpisodeOutput, Story } from "../src/schema.js";
+import { EpisodeDigest, EpisodeOutput, Story } from "../src/schema.js";
 
 const specStory = {
   order: 1,
@@ -54,4 +54,32 @@ test("Story rejects an unknown speaker source", () => {
 test("an ad may have a null summary and no basis", () => {
   const ad = { ...specStory, type: "ad", summary: null, summary_basis: null };
   expect(Story.parse(ad).summary).toBeNull();
+});
+
+test("a saved digest with none of the new fields still parses", () => {
+  const story = {
+    order: 1, category: "news", headline: "h", in_brief: "b", key_points: ["p"], who: [], where: [], numbers: [],
+    quote: null, why_it_matters: null, what_next: null, extra_from_web: [], disputed: [], sources: [],
+    based_on: null, start_s: 0, end_s: 1,
+  };
+  const old = {
+    episode: { date: "2026-10-31", title: "t", url: "u" },
+    stories: [story],
+    run: { model: "m", cost_usd: 0, generated_at: "x" },
+  };
+  const parsed = EpisodeDigest.parse(old);
+  expect(parsed.run).toMatchObject({ failed_stories: [], steps: {} });
+  expect(parsed.stories[0]).toMatchObject({ also_in_episode: [], to_verify: [] });
+});
+
+test("a saved output with no failed stories or steps still parses", () => {
+  const old = {
+    episode: { date: "d", date_confidence: "high", title: "t", url: "u", duration_s: 1, alternatives: [] },
+    stories: [],
+    quality: { audio_gaps: [], visual_gaps: [], uncertain_segments: 0 },
+    run: { models: {}, cost_usd: 0, generated_at: "x" },
+  };
+  const parsed = EpisodeOutput.parse(old);
+  expect(parsed.quality.failed_stories).toEqual([]);
+  expect(parsed.run.steps).toEqual({});
 });

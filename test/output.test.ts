@@ -37,6 +37,7 @@ const input = {
   visualGaps: [],
   models: { hear: "m" },
   costUsd: 0.5,
+  steps: {},
   generatedAt: "2026-11-02T08:00:00.000Z",
 };
 

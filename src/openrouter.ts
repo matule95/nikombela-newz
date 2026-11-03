@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { type ZodType, z } from "zod";
 import type { Checkpoint } from "./checkpoint.js";
-import type { Source } from "./schema.js";
+import { type Source, StepCosts } from "./schema.js";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const EMBEDDINGS_ENDPOINT = "https://openrouter.ai/api/v1/embeddings";
@@ -33,8 +33,16 @@ export interface Message {
   content: string | ContentPart[];
 }
 
+export interface TokenCounts {
+  prompt: number;
+  completion: number;
+  reasoning: number;
+}
+
 export class CostLedger {
   total = 0;
+  steps: StepCosts = {};
+  private current = "unnamed";
   private saving: Promise<void> = Promise.resolve();
 
   private constructor(private readonly checkpoint: Checkpoint) {}
@@ -42,16 +50,47 @@ export class CostLedger {
   static async load(checkpoint: Checkpoint): Promise<CostLedger> {
     const ledger = new CostLedger(checkpoint);
     if (await checkpoint.has(COST_CHECKPOINT)) {
-      const saved = await checkpoint.read(COST_CHECKPOINT, z.object({ total: z.number() }));
+      const saved = await checkpoint.read(
+        COST_CHECKPOINT,
+        z.object({ total: z.number(), steps: StepCosts.default({}) }),
+      );
       ledger.total = saved.total;
+      ledger.steps = saved.steps;
     }
     return ledger;
   }
 
-  add(usd: number): Promise<void> {
+  // Steps run one at a time, so everything spent until the next call belongs to this step.
+  begin(step: string): void {
+    this.current = step;
+  }
+
+  private step() {
+    this.steps[this.current] ??= {
+      usd: 0,
+      calls: 0,
+      retries: 0,
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      reasoning_tokens: 0,
+    };
+    return this.steps[this.current]!;
+  }
+
+  retry(): void {
+    this.step().retries += 1;
+  }
+
+  add(usd: number, tokens?: TokenCounts): Promise<void> {
     this.total += usd;
-    const total = this.total;
-    this.saving = this.saving.then(() => this.checkpoint.write(COST_CHECKPOINT, { total }));
+    const step = this.step();
+    step.usd += usd;
+    step.calls += 1;
+    step.prompt_tokens += tokens?.prompt ?? 0;
+    step.completion_tokens += tokens?.completion ?? 0;
+    step.reasoning_tokens += tokens?.reasoning ?? 0;
+    const saved = { total: this.total, steps: structuredClone(this.steps) };
+    this.saving = this.saving.then(() => this.checkpoint.write(COST_CHECKPOINT, saved));
     return this.saving;
   }
 }
@@ -81,7 +120,15 @@ const ResponseBody = z.object({
     .optional(),
   citations: z.array(z.string()).nullish(),
   data: z.array(z.object({ index: z.number().optional(), embedding: z.array(z.number()) })).optional(),
-  usage: z.object({ cost: z.number().nullish() }).loose().nullish(),
+  usage: z
+    .object({
+      cost: z.number().nullish(),
+      prompt_tokens: z.number().nullish(),
+      completion_tokens: z.number().nullish(),
+      completion_tokens_details: z.object({ reasoning_tokens: z.number().nullish() }).loose().nullish(),
+    })
+    .loose()
+    .nullish(),
 });
 type ResponseBody = z.infer<typeof ResponseBody>;
 
@@ -154,7 +201,11 @@ export class OpenRouter {
     } catch {
       throw new Retryable(`unreadable response body: ${detail}`, true);
     }
-    await this.ledger.add(body.usage?.cost ?? 0);
+    await this.ledger.add(body.usage?.cost ?? 0, {
+      prompt: body.usage?.prompt_tokens ?? 0,
+      completion: body.usage?.completion_tokens ?? 0,
+      reasoning: body.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+    });
     if (body.error) {
       const message = this.scrub(JSON.stringify(body.error));
       if (body.error.code === 401) throw new OpenRouterAuthError(`OpenRouter rejected the key: ${message}`);
@@ -177,6 +228,7 @@ export class OpenRouter {
   private async withRetries<T>(task: () => Promise<T>): Promise<T> {
     let last = new Retryable("unknown error");
     for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt++) {
+      if (attempt > 0) this.ledger.retry();
       try {
         return await task();
       } catch (error) {

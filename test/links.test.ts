@@ -36,6 +36,8 @@ const digestStory: DigestStory = {
   what_changed: null,
   timeline: [],
   related: [],
+  also_in_episode: [],
+  to_verify: [],
 };
 const stored = (ref: string, date: string, embedding: number[]): StoredStory => ({
   ref,

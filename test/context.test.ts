@@ -33,12 +33,14 @@ const story = (order: number, headline: string, extra: Partial<DigestStory> = {}
   what_changed: null,
   timeline: [],
   related: [],
+  also_in_episode: [],
+  to_verify: [],
   ...extra,
 });
 const digest = (date: string, stories: DigestStory[]): EpisodeDigest => ({
   episode: { date, title: date, url: "u" },
   stories,
-  run: { model: "m", cost_usd: 0.1, context_cost_usd: 0, generated_at: "x" },
+  run: { model: "m", cost_usd: 0.1, context_cost_usd: 0, failed_stories: [], steps: {}, generated_at: "x" },
 });
 
 const same = { verdict: "same_event", evidence_today: "FEMATRO", evidence_past: "FEMATRO", confident: true, reason: "" };
@@ -151,7 +153,7 @@ test("stale context is cleared when links no longer exist", async () => {
     related: [{ date: "2026-10-01", headline: "h", story_ref: "2026-10-01#2" }],
   });
   const [today] = (await run(fakeOr(), "2026-10-31", [stale])).stories;
-  expect(today).toMatchObject({ status: "novo", context: null, what_changed: null, timeline: [], related: [] });
+  expect(today).toMatchObject({ status: "novo", context: null, what_changed: null, timeline: [], related: [], also_in_episode: [], to_verify: [] });
 });
 
 test("stale context is cleared from stories that are not linked at all", async () => {

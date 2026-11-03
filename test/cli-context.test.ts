@@ -162,3 +162,40 @@ test("context cost starts from zero on each run", async () => {
   await run({ force: false, root, contextOnly: true, date: "2026-10-31" }, deps);
   expect(costs).toEqual([0]);
 });
+
+const page = (name: string) => join(root, "output", name);
+
+test("context writes the page and the index", async () => {
+  await saveDigest("2026-10-31");
+  await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
+  expect(existsSync(page("2026-10-31.html"))).toBe(true);
+  expect(existsSync(page("index.html"))).toBe(true);
+});
+
+test("the page is written when context is skipped", async () => {
+  deps.context = fails();
+  await saveDigest("2026-10-31");
+  await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
+  expect(existsSync(page("2026-10-31.html"))).toBe(true);
+});
+
+test("a rebuild writes every page", async () => {
+  await saveDigest("2026-10-30");
+  await saveDigest("2026-10-31");
+  await run({ contextOnly: true, rebuild: true, force: false, root }, deps);
+  expect(existsSync(page("2026-10-30.html"))).toBe(true);
+  expect(existsSync(page("2026-10-31.html"))).toBe(true);
+  expect(readFileSync(page("index.html"), "utf8")).toContain("2026-10-30.html");
+});
+
+test("the index keeps earlier days", async () => {
+  await saveDigest("2026-10-30");
+  await saveDigest("2026-10-31");
+  await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
+  expect(readFileSync(page("index.html"), "utf8")).toContain("2026-10-30.html");
+});
+
+test("a full run writes the page", async () => {
+  await run({ force: false, root }, deps);
+  expect(existsSync(page("2026-10-31.html"))).toBe(true);
+});

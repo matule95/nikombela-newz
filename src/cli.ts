@@ -9,6 +9,7 @@ import { withBrowser } from "./browser.js";
 import { Checkpoint } from "./checkpoint.js";
 import { type Config, loadConfig } from "./config.js";
 import type { Selection } from "./dates.js";
+import { readingMinutes, renderEdition, renderIndex } from "./edition.js";
 import { checkTools } from "./ffmpeg.js";
 import { AccountLimitError, CostLedger, OpenRouter } from "./openrouter.js";
 import { EpisodeDigest, EpisodeOutput, type StepCost, Story } from "./schema.js";
@@ -17,7 +18,7 @@ import { digestEpisode } from "./steps/digest.js";
 import { downloadEpisode } from "./steps/download.js";
 import { findEpisode } from "./steps/find.js";
 import { hear } from "./steps/hear.js";
-import { buildOutput, cleanupMedia, writeOutput } from "./steps/output.js";
+import { buildOutput, cleanupMedia, writeOutput, writeText } from "./steps/output.js";
 import { researchStories } from "./steps/research.js";
 import { see } from "./steps/see.js";
 import { type BuiltStory, storify } from "./steps/storify.js";
@@ -167,6 +168,30 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const readDigest = async (id: string) =>
     EpisodeDigest.parse(JSON.parse(await readFile(digestFor(id), "utf8")));
 
+  const digestIds = async () => {
+    const outputDir = join(root, "output");
+    const names = existsSync(outputDir) ? await readdir(outputDir) : [];
+    return names
+      .filter((name) => name.endsWith(DIGEST_SUFFIX))
+      .map((name) => name.slice(0, -DIGEST_SUFFIX.length))
+      .sort();
+  };
+
+  const writeIndex = async () => {
+    const entries = await Promise.all(
+      (await digestIds()).map(async (id) => {
+        const digest = await readDigest(id);
+        const { date, title } = digest.episode;
+        return { id, date, title, stories: digest.stories.length, quick: readingMinutes(digest).quick };
+      }),
+    );
+    await writeText(join(root, "output", "index.html"), renderIndex(entries));
+  };
+
+  const writePage = async (id: string) => {
+    await writeText(join(root, "output", `${id}.html`), renderEdition(await readDigest(id)));
+  };
+
   const contextFor = async (id: string, digest: EpisodeDigest, path: string): Promise<EpisodeDigest> => {
     const dir = join(workFor(id), CONTEXT_DIR);
     await rm(dir, { recursive: true, force: true });
@@ -193,12 +218,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   };
 
   if (opts.rebuild) {
-    const outputDir = join(root, "output");
-    const names = existsSync(outputDir) ? await readdir(outputDir) : [];
-    const ids = names
-      .filter((name) => name.endsWith(DIGEST_SUFFIX))
-      .map((name) => name.slice(0, -DIGEST_SUFFIX.length))
-      .sort();
+    const ids = await digestIds();
     if (ids.length === 0) throw new Error("No digests to rebuild from. The database was left as it was.");
 
     const digests: EpisodeDigest[] = [];
@@ -227,7 +247,11 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
       }
     }
     if (existsSync(rebuilding)) await rename(rebuilding, dbPath);
-    for (const [i, id] of ids.entries()) await writeOutput(digestFor(id), updated[i]);
+    for (const [i, id] of ids.entries()) {
+      await writeOutput(digestFor(id), updated[i]);
+      await writePage(id);
+    }
+    await writeIndex();
     return dbPath;
   }
 
@@ -235,6 +259,8 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     const id = opts.date!;
     if (!existsSync(digestFor(id))) throw new Error(`No digest for ${id}. Run \`npm run news\` for it first.`);
     await tryContext(id);
+    await writePage(id);
+    await writeIndex();
     return digestFor(id);
   }
 
@@ -246,6 +272,8 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
       EpisodeOutput.parse(JSON.parse(await readFile(path, "utf8"))),
     );
     await tryContext(opts.date!);
+    await writePage(opts.date!);
+    await writeIndex();
     deps.log(`Done: ${digestPath}`);
     return digestPath;
   }
@@ -335,6 +363,10 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const { path: digestPath, failed } = await step("digest", () => writeDigest(id, output));
   deps.log("[context]");
   await tryContext(id);
+  await step("page", async () => {
+    await writePage(id);
+    await writeIndex();
+  });
 
   for (const [name, cost] of Object.entries(ledger.steps)) deps.log(stepLine(name, cost));
   deps.log(`Digest: ${digestPath}`);

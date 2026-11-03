@@ -41,11 +41,15 @@ export function buildOutput(input: {
   });
 }
 
-export async function writeOutput(path: string, output: unknown): Promise<void> {
+export async function writeText(path: string, text: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(temp, JSON.stringify(output, null, 2));
+  await writeFile(temp, text);
   await rename(temp, path);
+}
+
+export function writeOutput(path: string, output: unknown): Promise<void> {
+  return writeText(path, JSON.stringify(output, null, 2));
 }
 
 export async function cleanupMedia(workDir: string): Promise<void> {

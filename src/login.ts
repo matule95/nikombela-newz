@@ -1,8 +1,12 @@
+import { existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { isSignedIn, withBrowser } from "./browser.js";
 
 const LOGIN_URL = "https://www.stvplay.co.mz/login";
 const WAIT_MS = 15 * 60 * 1000;
+
+// BROWSER in .env picks the browser, the same as for the pipeline.
+if (existsSync(".env")) process.loadEnvFile(".env");
 
 await withBrowser(
   async (page) => {

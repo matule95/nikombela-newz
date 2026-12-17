@@ -9,13 +9,23 @@ export class SignedOutError extends Error {
   }
 }
 
+// Edge and Chrome have the H.264 codecs that Playwright's bundled Chromium lacks.
+// Both run on Windows and Linux. Set BROWSER=chrome where Edge is not available.
+const CHANNELS = { edge: "msedge", chrome: "chrome" } as const;
+
+export function browserChannel(env: NodeJS.ProcessEnv = process.env): string {
+  const name = (env.BROWSER ?? "edge").trim().toLowerCase() || "edge";
+  const channel = CHANNELS[name as keyof typeof CHANNELS];
+  if (!channel) throw new Error(`BROWSER must be "edge" or "chrome", not "${env.BROWSER}".`);
+  return channel;
+}
+
 export async function withBrowser<T>(
   fn: (page: Page) => Promise<T>,
   opts: { headed?: boolean } = {},
 ): Promise<T> {
-  // Edge has the H.264 codecs that Playwright's bundled Chromium lacks.
   const context = await chromium.launchPersistentContext(PROFILE_DIR, {
-    channel: "msedge",
+    channel: browserChannel(),
     headless: !opts.headed,
     args: ["--mute-audio"],
   });

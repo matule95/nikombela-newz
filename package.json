@@ -14,6 +14,7 @@
     "context": "tsx src/cli.ts --context-only",
     "daily": "tsx src/cli.ts --daily",
     "serve": "tsx src/serve.ts",
+    "service": "tsx src/service.ts",
     "pages": "tsx src/site.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

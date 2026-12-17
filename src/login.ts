@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertSignedIn, isSignedIn, withBrowser } from "./browser.js";
@@ -48,6 +49,8 @@ async function importFrom(file: string): Promise<void> {
     console.log("Signed in with the imported session. The session is saved. Delete the file now.");
   });
 }
+
+if (existsSync(".env")) process.loadEnvFile(".env");
 
 try {
   const login = parseLoginArgs(process.argv.slice(2));

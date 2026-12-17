@@ -34,3 +34,19 @@ test("importState adds the cookies and puts back local storage for each site", a
   await importState(page, state);
   expect(events).toEqual(["cookies 1", "goto https://www.stvplay.co.mz", "storage a,b"]);
 });
+
+test("npm run login reads BROWSER from .env", async () => {
+  const { execFile } = await import("node:child_process");
+  const { mkdtemp, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const dir = await mkdtemp(join(tmpdir(), "login-"));
+  await writeFile(join(dir, ".env"), "BROWSER=nope\n");
+  const script = fileURLToPath(new URL("../src/login.ts", import.meta.url));
+  const tsx = fileURLToPath(new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url));
+  const stderr = await new Promise<string>((resolve) => {
+    execFile(process.execPath, ["--import", `file://${tsx.replaceAll("\\", "/")}`, script, "--export", "s.json"], { cwd: dir, timeout: 30_000 }, (_error, _out, err) => resolve(err));
+  });
+  expect(stderr).toMatch(/BROWSER must be "edge" or "chrome", not "nope"/);
+}, 40_000);

@@ -9,15 +9,15 @@ const fixture = JSON.parse(
 
 test("parses duration, title and slug", () => {
   expect(parseListingLinks(fixture)[0]).toMatchObject({
-    title: "01 Nov. 2026",
-    slug: "01-nov-2026-1",
-    durationS: 3604,
-    url: "https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/01-nov-2026-1",
+    title: "02 Nov. 2026",
+    slug: "02-nov-2026-1",
+    durationS: 3730,
+    url: "https://www.stvplay.co.mz/jornal-da-noite/season:3/videos/02-nov-2026-1",
   });
 });
 
 test("parses mm:ss durations", () => {
-  expect(parseListingLinks(fixture)[1]?.durationS).toBe(2505);
+  expect(parseListingLinks(fixture)[1]?.durationS).toBe(2585);
 });
 
 test("ignores links that are not episodes", () => {
@@ -32,14 +32,14 @@ test("ignores links that are not episodes", () => {
 
 test("keeps page order", () => {
   expect(parseListingLinks(fixture).map((e) => e.slug)).toEqual([
-    "01-nov-2026-1",
-    "31-out-2026-3",
-    "30-out-102026",
+    "02-nov-2026-1",
+    "19-out-2026-3",
+    "18-out-102026",
   ]);
 });
 
 test("an entry with no duration is skipped", () => {
-  const links = [{ href: fixture[0]!.href, text: "01 Nov. 2026" }];
+  const links = [{ href: fixture[0]!.href, text: "02 Nov. 2026" }];
   expect(parseListingLinks(links)).toEqual([]);
 });
 
@@ -50,12 +50,12 @@ test("needsMorePages continues while entries are newer than the target", () => {
 
 test("needsMorePages stops once an older entry is seen", () => {
   const listings = parseListingLinks(fixture);
-  expect(needsMorePages(listings, "2026-10-31", 2026)).toBe(false);
+  expect(needsMorePages(listings, "2026-10-19", 2026)).toBe(false);
 });
 
 test("needsMorePages continues when the last entry is on the target date", () => {
   const listings = parseListingLinks(fixture);
-  expect(needsMorePages(listings, "2026-10-30", 2026)).toBe(true);
+  expect(needsMorePages(listings, "2026-10-18", 2026)).toBe(true);
 });
 
 const episode = (slug: string, title: string) => [

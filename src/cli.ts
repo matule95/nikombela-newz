@@ -107,7 +107,7 @@ export interface RunDeps {
   pages?: (root: string, log: (line: string) => void) => Promise<unknown>;
 }
 
-const realDeps: RunDeps = {
+export const realDeps: RunDeps = {
   loadConfig,
   checkTools,
   find: (target) => withBrowser((page) => findEpisode(page, target)),
@@ -379,6 +379,11 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
 export async function runDaily(
   root: string,
   deps: RunDeps & { findMissing: (after: string | null) => Promise<string[]> },
+  opts: {
+    service?: { blocked: (date: string) => boolean };
+    // Takes the log line in place of data/daily.log, so the service can decide what to keep.
+    record?: (line: string, result: DailyResult) => Promise<void>;
+  } = {},
 ): Promise<boolean> {
   const dbPath = join(root, "data", "news.db");
   let spent = 0;
@@ -421,6 +426,7 @@ export async function runDaily(
       outOfCredit: (error) => (error instanceof StepFailure ? error.cause : error) instanceof AccountLimitError,
       describe: describeFailure,
       log: deps.log,
+      ...(opts.service ? { service: opts.service } : {}),
     });
   } catch (error) {
     const errors = [describeFailure(error)];
@@ -438,9 +444,13 @@ export async function runDaily(
     `cost=$${spent.toFixed(2)}`,
     ...[...result.notes, ...result.errors].map((text) => text.replace(/\s+/g, " ")),
   ].join(" ");
-  await mkdir(join(root, "data"), { recursive: true });
-  await appendFile(join(root, "data", "daily.log"), `${line}\n`);
-  deps.log(line);
+  if (opts.record) {
+    await opts.record(line, result);
+  } else {
+    await mkdir(join(root, "data"), { recursive: true });
+    await appendFile(join(root, "data", "daily.log"), `${line}\n`);
+    deps.log(line);
+  }
   return result.ok;
 }
 

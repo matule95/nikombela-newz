@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { SignedOutError } from "../src/browser.js";
 import { describeFailure, parseArgs, type RunDeps, run, runDaily } from "../src/cli.js";
+import type { DailyResult } from "../src/daily.js";
 import { loadConfig } from "../src/config.js";
 import type { Selection } from "../src/dates.js";
 import { AccountLimitError, type CostLedger } from "../src/openrouter.js";
@@ -141,6 +142,26 @@ test("runDaily logs what was spent, even when the run fails", async () => {
   });
   expect(await runDaily(root, { ...deps, findMissing: async () => ["2026-10-31"] })).toBe(false);
   expect(readFileSync(join(root, "data", "daily.log"), "utf8")).toMatch(/cost=\$0\.50/);
+});
+
+test("runDaily with record writes no daily.log", async () => {
+  const recorded: Array<[string, DailyResult]> = [];
+  const record = async (line: string, result: DailyResult) => void recorded.push([line, result]);
+  expect(await runDaily(root, { ...deps, findMissing: async () => [] }, { record })).toBe(true);
+  expect(recorded).toHaveLength(1);
+  expect(recorded[0]![0]).toMatch(/ ok new=- /);
+  expect(existsSync(join(root, "data", "daily.log"))).toBe(false);
+});
+
+test("runDaily passes service mode through", async () => {
+  await mkdir(join(root, "output"));
+  await writeFile(join(root, "output", "2026-10-31-digest.json"), JSON.stringify(digestResult));
+  const recorded: DailyResult[] = [];
+  const record = async (_line: string, result: DailyResult) => void recorded.push(result);
+  const service = { blocked: () => false };
+  await runDaily(root, { ...deps, findMissing: async () => ["2026-10-31"] }, { service, record });
+  expect(recorded[0]?.idle).toBe(true);
+  expect(calls).not.toContain("find");
 });
 
 const savedDigest = (stories: object[]) => JSON.stringify({ ...digestResult, stories });

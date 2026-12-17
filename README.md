@@ -9,7 +9,24 @@ The tool also writes two JSON files:
 
 All the text that the tool writes is in Portuguese. Transcripts and quotes stay in the language of each speaker.
 
-**Private use only.** The STV Play terms limit the copy and storage of programmes. The terms do not let you use them for commercial or public purposes. Keep the output for your own use. The pipeline does not bypass DRM or other protection. If an episode has DRM, the pipeline stops.
+## STV Play terms
+
+Read the [STV Play terms](https://www.stvplay.co.mz/tos) before you use this tool. The terms (Acordo de Termos e Uso da STV Play, 13 February 2025) give a licence for personal and non-commercial use only.
+
+Section 5.2 of the terms forbids these actions, unless the terms or STV permit them:
+
+- Copy, store or archive a programme. You can download a programme only if STV Play gives a download function for it.
+- Make derivative works of a programme, or modify, translate or adapt it.
+- Use a programme for commercial, public or promotional purposes.
+- Redistribute, retransmit or show a programme in public.
+
+Section 6.4 forbids the extraction or reproduction of any part of the STV Play Service without written permission from STV.
+
+This tool downloads episodes with ffmpeg, not with an STV Play download function. It also writes transcripts and summaries. Thus, use of the tool can be in conflict with sections 5.2 and 6.4, also when you keep the output for your own use only. Written permission from STV can permit these actions. Do not publish the output without that permission.
+
+The tool does not bypass DRM or other protection. If an episode has DRM, the tool stops.
+
+This project is independent. It has no connection with STV.
 
 ## How it works
 

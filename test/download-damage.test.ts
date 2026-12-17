@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { createReadStream } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -10,8 +10,19 @@ import { downloadHls, probeShortestStreamS } from "../src/ffmpeg.js";
 
 let dir: string;
 let origin: string;
+let stalled = false;
 const server = createServer((req, res) => {
-  createReadStream(join(dir, req.url!.slice(1)))
+  // The first request for one segment goes silent halfway, like a connection that dropped.
+  if (req.url === "/stall-v/m1.ts" && !stalled) {
+    stalled = true;
+    const body = readFileSync(join(dir, "ok-v", "m1.ts"));
+    res.writeHead(200, { "Content-Length": body.length });
+    res.write(body.subarray(0, 1000));
+    return;
+  }
+  // A segment that never answers at all, like a connection that opened and then went quiet.
+  if (req.url === "/hang-v/m1.ts") return;
+  createReadStream(join(dir, req.url!.slice(1).replace(/^(stall|hang)-/, "ok-")))
     .on("error", () => res.writeHead(404).end())
     .pipe(res);
 });
@@ -39,6 +50,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  server.closeAllConnections();
   server.close();
 });
 
@@ -57,6 +69,24 @@ test("a missing segment fails the download, without naming the URL", async () =>
   expect(String(failure)).toMatch(/segment/i);
   expect(String(failure)).not.toContain(origin);
 });
+
+test("a segment that goes silent is fetched again", async () => {
+  const out = join(dir, "stall.mp4");
+  await downloadHls({ videoUrl: `${origin}/stall-v/m.m3u8`, audioUrl: `${origin}/stall-a/m.m3u8` }, out, { readTimeoutS: 1 });
+  expect(stalled).toBe(true);
+  expect(await probeShortestStreamS(out)).toBeCloseTo(24, 0);
+}, 20_000);
+
+test("a download that stops receiving data fails instead of waiting forever", async () => {
+  const started = Date.now();
+  const failure = await downloadHls(
+    { videoUrl: `${origin}/hang-v/m.m3u8`, audioUrl: `${origin}/hang-a/m.m3u8` },
+    join(dir, "hang.mp4"),
+    { stallS: 3 },
+  ).catch((e: Error) => e);
+  expect(String(failure)).toMatch(/stopped receiving data/i);
+  expect(Date.now() - started).toBeLessThan(20_000);
+}, 30_000);
 
 test("probeShortestStreamS reports truncated audio", async () => {
   const out = join(dir, "short.mp4");

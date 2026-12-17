@@ -6,7 +6,7 @@ import { Checkpoint } from "../src/checkpoint.js";
 import { loadConfig } from "../src/config.js";
 import { AccountLimitError, ModelResponseError, type OpenRouter } from "../src/openrouter.js";
 import type { OnScreenEvent } from "../src/schema.js";
-import { batchFrames, dedupeEvents, see } from "../src/steps/see.js";
+import { BatchEvents, batchFrames, dedupeEvents, see } from "../src/steps/see.js";
 
 const config = loadConfig({ OPENROUTER_API_KEY: "x" });
 const event = (t: number, text: string, kind: OnScreenEvent["kind"] = "ticker"): OnScreenEvent => ({ t, kind, text });
@@ -90,4 +90,9 @@ test("AccountLimitError stops the run", async () => {
     throw new AccountLimitError("limit");
   });
   await expect(see({ or, config, checkpoint, loadFrames }, "v.mp4")).rejects.toThrow(AccountLimitError);
+});
+
+test("a caption with an empty name or role from the model is accepted", () => {
+  const parsed = BatchEvents.parse({ events: [{ t: 4, kind: "caption", text: "Ana", name: null, role: null }] });
+  expect(parsed.events).toEqual([{ t: 4, kind: "caption", text: "Ana" }]);
 });

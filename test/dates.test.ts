@@ -23,6 +23,19 @@ test.each([
   expect(parseDayMonth(text)).toEqual({ day, month });
 });
 
+test.each([
+  ["01122026", 1, 12],
+  ["21112026", 21, 11],
+  ["jornal-da-noite-10102026-vimeo", 10, 10],
+])("parseDayMonth reads a date written as digits only (%s)", (text, day, month) => {
+  expect(parseDayMonth(text)).toEqual({ day, month });
+});
+
+test("parseDayMonth rejects digits that are not a date", () => {
+  expect(parseDayMonth("12345678")).toBeNull();
+  expect(parseDayMonth("01132026")).toBeNull();
+});
+
 test("parseDayMonth returns null for text with no date", () => {
   expect(parseDayMonth("Episode 1")).toBeNull();
 });
@@ -59,6 +72,13 @@ describe("selectEpisode", () => {
     expect(s?.alternatives).toEqual([BASE + "27-out-2026-1"]);
   });
 
+  test("an edition whose title and slug agree wins over a longer programme dated only by its title", () => {
+    const l = [ep("22 Nov. 2026", "22-nov-2026", 3478), ep("22 Nov.2026", "pontos-de-vista", 3610)];
+    const s = selectEpisode(l, "2026-11-22", 2026);
+    expect(s?.listing.slug).toBe("22-nov-2026");
+    expect(s?.alternatives).toEqual([BASE + "pontos-de-vista"]);
+  });
+
   test("latest returns the first entry", () => {
     expect(selectEpisode(list, "latest", 2026)?.date).toBe("2026-11-01");
   });
@@ -81,6 +101,12 @@ describe("selectEpisode", () => {
 test("selectByUrl finds the listing and keeps its date", () => {
   const list = [ep("01 Nov. 2026", "01-nov-2026-1"), ep("31 Out 2026", "31-out-2026-3")];
   expect(selectByUrl(list, BASE + "31-out-2026-3", 2026)?.date).toBe("2026-10-31");
+});
+
+test("selectByUrl marks a programme dated only by its title as secondary", () => {
+  const list = [ep("22 Nov. 2026", "22-nov-2026", 3478), ep("22 Nov.2026", "pontos-de-vista", 3610)];
+  expect(selectByUrl(list, BASE + "pontos-de-vista", 2026)?.secondary).toBe(true);
+  expect(selectByUrl(list, BASE + "22-nov-2026", 2026)?.secondary).toBe(false);
 });
 
 test("selectByUrl returns null for a URL not in the list", () => {

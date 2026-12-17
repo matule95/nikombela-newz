@@ -17,12 +17,17 @@ export interface Selection {
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const DAY_MONTH = new RegExp(`(?<!\\d)(\\d{1,2})[\\s.\\-]*(${MONTHS.join("|")})`, "i");
 
+// Some titles are only digits, such as "01122026".
+const DIGITS_ONLY = /(?<!\d)(\d{2})(\d{2})20\d{2}(?!\d)/;
+
 export function parseDayMonth(text: string): { day: number; month: number } | null {
-  const match = DAY_MONTH.exec(text);
-  if (!match) return null;
-  const day = Number(match[1]);
-  if (day < 1 || day > 31) return null;
-  return { day, month: MONTHS.indexOf(match[2]!.toLowerCase()) + 1 };
+  const named = DAY_MONTH.exec(text);
+  const digits = named ? null : DIGITS_ONLY.exec(text);
+  if (!named && !digits) return null;
+  const day = Number((named ?? digits)![1]);
+  const month = named ? MONTHS.indexOf(named[2]!.toLowerCase()) + 1 : Number(digits![2]);
+  if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+  return { day, month };
 }
 
 const iso = (year: number, d: { day: number; month: number }) =>
@@ -67,6 +72,15 @@ function resolveDates(listings: EpisodeListing[], seasonYear: number): Resolved[
   });
 }
 
+// Another programme on the same date can be longer, but its slug has no date. So prefer the
+// entries whose title and slug agree, and then the longest.
+function mainEpisode(candidates: Resolved[]): Resolved {
+  const agreed = candidates.filter((c) => c.confidence === "high");
+  return (agreed.length ? agreed : candidates).reduce((a, b) =>
+    b.listing.durationS > a.listing.durationS ? b : a,
+  );
+}
+
 export function datesAfter(listings: EpisodeListing[], after: string | null, seasonYear: number): string[] {
   const resolved = resolveDates(listings, seasonYear);
   if (after === null) return resolved.slice(0, 1).map((r) => r.date);
@@ -83,7 +97,7 @@ export function selectEpisode(
   const candidates = resolved.filter((r) => r.date === date);
   if (!date || candidates.length === 0) return null;
 
-  const best = candidates.reduce((a, b) => (b.listing.durationS > a.listing.durationS ? b : a));
+  const best = mainEpisode(candidates);
   return {
     listing: best.listing,
     date,
@@ -100,14 +114,12 @@ export function selectByUrl(
   const resolved = resolveDates(listings, seasonYear);
   const found = resolved.find((r) => r.listing.url === url);
   if (!found) return null;
-  const longest = resolved
-    .filter((r) => r.date === found.date)
-    .reduce((a, b) => (b.listing.durationS > a.listing.durationS ? b : a));
+  const main = mainEpisode(resolved.filter((r) => r.date === found.date));
   return {
     listing: found.listing,
     date: found.date,
     dateConfidence: found.confidence,
     alternatives: [],
-    secondary: longest !== found,
+    secondary: main !== found,
   };
 }

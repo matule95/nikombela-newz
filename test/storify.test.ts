@@ -46,9 +46,11 @@ test("accepts stories that touch", () => {
   expect(validateStories([story(0, 100), story(100, 200)], 300)).toBeNull();
 });
 
-test("clamps an end time past the episode by up to 5s", () => {
+test("clamps an end time past the episode by up to 30s", () => {
   expect(validateStories([story(0, 304)], 300)).toBeNull();
-  expect(clampStories([story(0, 304)], 300)[0]?.end_s).toBe(300);
+  expect(validateStories([story(0, 310)], 300)).toBeNull();
+  expect(validateStories([story(0, 330)], 300)).toBeNull();
+  expect(clampStories([story(0, 310)], 300)[0]?.end_s).toBe(300);
 });
 
 test("rejects an end time beyond that", () => {
@@ -144,4 +146,15 @@ test("storify sends only the timeline and applies the response", async () => {
   const built = await storify({ or, config }, [seg(10, 12, "fala")], [], 300);
   expect(built[0]).toMatchObject({ headline: "Abertura", end_s: 300, order: 1 });
   expect(built[0]?.transcript[0]).toMatchObject({ speaker: "Ana", text: "fala" });
+});
+
+test("storify tells the model how long the episode is", async () => {
+  const chatJson = vi.fn(async (_req: { messages: { content: string }[] }) => ({
+    speakers: {},
+    stories: [story(0, 2710, "Abertura")],
+  }));
+  const or = { chatJson } as unknown as OpenRouter;
+  const config = loadConfig({ OPENROUTER_API_KEY: "x" });
+  await storify({ or, config }, [seg(10, 12, "fala")], [], 2710.12);
+  expect(chatJson.mock.calls[0]![0].messages[0]!.content).toContain("The episode is 2710 seconds long");
 });

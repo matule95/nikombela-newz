@@ -3,7 +3,8 @@ import type { Config } from "../config.js";
 import type { OpenRouter } from "../openrouter.js";
 import { type OnScreenEvent, type Segment, Speaker, StoryType } from "../schema.js";
 
-const END_TOLERANCE_S = 5;
+// Small overruns are trimmed to the episode's end rather than costing a retry.
+const END_TOLERANCE_S = 30;
 const MAX_TOKENS = 48_000;
 
 const DraftStory = z.object({
@@ -50,7 +51,6 @@ Do not write any transcript text.
 
 Return only JSON: {"speakers":{"c0:Speaker 1":{"name":"","role":"","source":"on_screen"}},"stories":[{"start_s":0,"end_s":0,"headline":"","type":"news"}]}
 
-Timeline:
 `;
 
 export function validateStories(stories: DraftStory[], durationS: number): string | null {
@@ -123,7 +123,12 @@ export async function storify(
 ): Promise<BuiltStory[]> {
   const { speakers, stories } = await deps.or.chatJson({
     model: deps.config.models.storify,
-    messages: [{ role: "user", content: PROMPT + buildTimeline(segments, events) }],
+    messages: [
+      {
+        role: "user",
+        content: `${PROMPT}The episode is ${Math.floor(durationS)} seconds long, so the last story ends at ${Math.floor(durationS)}s.\n\nTimeline:\n${buildTimeline(segments, events)}`,
+      },
+    ],
     schema: StorifyResponse,
     validate: (r) => validateStories(r.stories, durationS),
     maxTokens: MAX_TOKENS,

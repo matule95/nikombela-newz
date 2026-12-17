@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { SignedOutError } from "../src/browser.js";
-import { assertNotDrm, checkDuration, DrmError, ensureVideo } from "../src/steps/download.js";
+import { assertNotDrm, checkDuration, DrmError, ensureVideo, hlsMasterUrl, isPlayerConfig } from "../src/steps/download.js";
 
 test.each([[false], ["false"]])("assertNotDrm accepts %s", (value) => {
   expect(() => assertNotDrm(value)).not.toThrow();
@@ -69,4 +69,47 @@ test("expired session during download raises SignedOutError without a retry", as
   });
   await expect(ensureVideo(dir, 100, fetchTo, async () => 100)).rejects.toThrow(SignedOutError);
   expect(fetchTo).toHaveBeenCalledTimes(1);
+});
+
+const playerConfig = {
+  request: {
+    files: {
+      dash: { default_cdn: "a", cdns: { a: { url: "https://cdn.example/x/playlist.json" } } },
+      hls: {
+        default_cdn: "b",
+        cdns: {
+          a: { url: "https://a.example/v/playlist.m3u8", avc_url: "https://a.example/avc/playlist.m3u8" },
+          b: { url: "https://b.example/v/playlist.m3u8", avc_url: "https://b.example/avc/playlist.m3u8" },
+        },
+      },
+    },
+  },
+};
+
+test("the HLS link comes from the player config's default CDN, H.264 first", () => {
+  expect(hlsMasterUrl(playerConfig)).toBe("https://b.example/avc/playlist.m3u8");
+});
+
+test("without an H.264 link the plain HLS link is used", () => {
+  const config = structuredClone(playerConfig);
+  delete (config.request.files.hls.cdns.b as { avc_url?: string }).avc_url;
+  expect(hlsMasterUrl(config)).toBe("https://b.example/v/playlist.m3u8");
+});
+
+test("a config with no HLS stream fails clearly, without naming any link", () => {
+  const error = (() => {
+    try {
+      hlsMasterUrl({ request: { files: { dash: playerConfig.request.files.dash } } });
+    } catch (e) {
+      return e as Error;
+    }
+  })();
+  expect(error?.message).toMatch(/no HLS stream/i);
+  expect(error?.message).not.toContain("example");
+});
+
+test("only the Vimeo player config is recognised", () => {
+  expect(isPlayerConfig("https://player.vimeo.com/video/123/config?a=1")).toBe(true);
+  expect(isPlayerConfig("https://embed.vhx.tv/thumbnail_badges_config")).toBe(false);
+  expect(isPlayerConfig("https://cdn.example/config")).toBe(false);
 });

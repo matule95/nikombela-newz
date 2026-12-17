@@ -1,10 +1,16 @@
 import { spawn } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 const FRAME_SPACING_S = 4;
 const MAX_VIDEO_HEIGHT = 720;
 const SEGMENT_RETRIES = 3;
+// A connection that dies silently would otherwise leave ffmpeg waiting forever.
+const READ_TIMEOUT_S = 30;
+// The read timeout does not cover every way a connection can hang, so the output file is
+// watched too. Retries of a segment take up to 4 × 30 s, so this waits longer than that.
+const STALL_S = 180;
 // The white caption area, leaving out the on-screen clock at the right.
 const CAPTION_BAND = "crop=iw*0.86:ih*0.1:0:ih*0.845";
 const SIGNATURE_WIDTH = 64;
@@ -27,12 +33,41 @@ export interface Frame {
 // Errors never carry stream URLs, because they are signed.
 const withoutUrls = (text: string) => text.replace(/https?:\/\/\S+/g, "[url]");
 
-function run(command: string, args: string[], failOn?: { pattern: RegExp; message: string }): Promise<string> {
+interface Watch {
+  file: string;
+  stallMs: number;
+  message: string;
+}
+
+const sizeOf = (file: string) => (existsSync(file) ? statSync(file).size : -1);
+
+function run(
+  command: string,
+  args: string[],
+  failOn?: { pattern: RegExp; message: string },
+  watch?: Watch,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let stdout = "";
     let stderr = "";
     let matched = false;
+    let stalled = false;
+    let lastSize = -1;
+    let lastGrowth = Date.now();
+    const timer = watch
+      ? setInterval(() => {
+          const size = sizeOf(watch.file);
+          if (size !== lastSize) {
+            lastSize = size;
+            lastGrowth = Date.now();
+          } else if (Date.now() - lastGrowth >= watch.stallMs) {
+            stalled = true;
+            child.kill();
+          }
+        }, Math.min(1000, watch.stallMs / 3))
+      : undefined;
+    child.on("close", () => clearInterval(timer));
     child.stdout.on("data", (d) => (stdout += d));
     child.stderr.on("data", (d) => {
       stderr = (stderr + d).slice(-2000);
@@ -46,6 +81,7 @@ function run(command: string, args: string[], failOn?: { pattern: RegExp; messag
       ),
     );
     child.on("close", (code) => {
+      if (stalled) return reject(new Error(watch!.message));
       if (matched) return reject(new Error(failOn!.message));
       if (code === 0) return resolve(stdout);
       const last = stderr.trim().split(/\r?\n/).pop() ?? "";
@@ -185,17 +221,23 @@ export function selectRenditions(master: string, masterUrl: string): { videoUrl:
 export async function downloadHls(
   r: { videoUrl: string; audioUrl: string },
   outPath: string,
+  { readTimeoutS = READ_TIMEOUT_S, stallS = STALL_S }: { readTimeoutS?: number; stallS?: number } = {},
 ): Promise<void> {
+  const input = (url: string) => [
+    "-seg_max_retry", String(SEGMENT_RETRIES), "-rw_timeout", String(readTimeoutS * 1_000_000),
+    "-headers", REFERER, "-i", url,
+  ];
   // ffmpeg skips a segment it can't fetch and still exits 0, leaving a hole that durations
   // can't reveal. It only says so in a warning.
   await run(
     "ffmpeg",
     [
       "-hide_banner", "-loglevel", "warning", "-y",
-      "-seg_max_retry", String(SEGMENT_RETRIES), "-headers", REFERER, "-i", r.videoUrl,
-      "-seg_max_retry", String(SEGMENT_RETRIES), "-headers", REFERER, "-i", r.audioUrl,
+      ...input(r.videoUrl),
+      ...input(r.audioUrl),
       "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", outPath,
     ],
     { pattern: /failed too many times/i, message: "The download skipped a stream segment." },
+    { file: outPath, stallMs: stallS * 1000, message: "The download stopped receiving data." },
   );
 }

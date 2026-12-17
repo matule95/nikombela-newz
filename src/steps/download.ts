@@ -2,6 +2,7 @@ import { rename, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
+import { z } from "zod";
 import { assertSignedIn, SignedOutError } from "../browser.js";
 import type { Selection } from "../dates.js";
 import { downloadHls, probeShortestStreamS, selectRenditions } from "../ffmpeg.js";
@@ -16,6 +17,29 @@ export class DrmError extends Error {
 
 export function assertNotDrm(value: unknown): void {
   if (value !== false && value !== "false") throw new DrmError();
+}
+
+export function isPlayerConfig(url: string): boolean {
+  const { hostname, pathname } = new URL(url);
+  return /(^|\.)vimeo\.com$/.test(hostname) && pathname.endsWith("/config");
+}
+
+const HlsCdn = z.object({ url: z.string().optional(), avc_url: z.string().optional() });
+const PlayerConfig = z.object({
+  request: z.object({
+    files: z.object({
+      hls: z.object({ default_cdn: z.string(), cdns: z.record(z.string(), HlsCdn) }).optional(),
+    }),
+  }),
+});
+
+// The player may pick DASH, but the config still lists the HLS stream, which ffmpeg can read.
+export function hlsMasterUrl(config: unknown): string {
+  const hls = PlayerConfig.safeParse(config).data?.request.files.hls;
+  const cdn = hls?.cdns[hls.default_cdn];
+  const url = cdn?.avc_url ?? cdn?.url;
+  if (!url) throw new Error("The player offers no HLS stream for this episode.");
+  return url;
 }
 
 export function checkDuration(actualS: number, expectedS: number, toleranceS = 5): boolean {
@@ -58,16 +82,15 @@ export async function ensureVideo(
 }
 
 async function streamTo(page: Page, sel: Selection, partPath: string): Promise<void> {
-  const playlist = page.waitForResponse((r) => r.url().includes("playlist.m3u8"), {
-    timeout: PLAYER_TIMEOUT_MS,
-  });
-  playlist.catch(() => {});
+  const config = page.waitForResponse((r) => isPlayerConfig(r.url()), { timeout: PLAYER_TIMEOUT_MS });
+  config.catch(() => {});
   await page.goto(sel.listing.url, { waitUntil: "domcontentloaded" });
   await assertSignedIn(page);
   assertNotDrm(await page.evaluate(() => (window as unknown as { VHX?: { video?: { isDRM?: unknown } } }).VHX?.video?.isDRM));
 
-  const response = await playlist;
-  const masterUrl = response.url();
+  const masterUrl = hlsMasterUrl(await (await config).json());
+  const response = await page.request.get(masterUrl, { headers: { Referer: "https://embed.vhx.tv/" } });
+  if (!response.ok()) throw new Error(`The stream list could not be fetched (HTTP ${response.status()}).`);
   const master = await response.text();
   await page.goto("about:blank");
   await downloadHls(selectRenditions(master, masterUrl), partPath);

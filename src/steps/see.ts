@@ -13,7 +13,11 @@ const CONCURRENCY = 3;
 const MERGE_WINDOW_S = 30;
 const MAX_TOKENS = 16_000;
 
-const BatchEvents = z.object({ events: z.array(OnScreenEvent) });
+// The model sometimes sends null for a caption with no name or role.
+const optional = z.string().nullish().transform((value) => value ?? undefined);
+export const BatchEvents = z.object({
+  events: z.array(OnScreenEvent.extend({ name: optional, role: optional })),
+});
 
 const PROMPT = `These are frames from a Mozambican television news programme. Each image is preceded by its time, as t=<seconds>.
 

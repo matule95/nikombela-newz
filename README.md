@@ -50,7 +50,7 @@ Claude does not change the transcript. Code puts the original text into the stor
 The tool operates on Windows and Linux. You must have:
 
 - Node.js 22.13 or later.
-- ffmpeg and ffprobe on your PATH.
+- ffmpeg and ffprobe 5.1 or later on your PATH.
 - Microsoft Edge or Google Chrome. The Chromium browser of Playwright cannot play the H.264 video.
 - An STV Play subscription.
 - An OpenRouter key.
@@ -86,7 +86,16 @@ npm run login
 
 A browser window opens. Sign in, and the window closes automatically. The tool saves the session in `.auth/`. It does not keep your password.
 
-The sign-in must have a screen. On a Linux server without a desktop, connect with `ssh -X` or with a remote desktop. Then the window opens on your screen. Usually, you cannot copy `.auth/` from a different computer, because the browser encrypts the saved session for each computer. All the other commands operate without a window.
+The sign-in must have a screen. All the other commands operate without a window.
+
+You cannot copy `.auth/` to a different computer, because the browser encrypts the saved session for each computer. To use your session on a server without a screen, move it with a file:
+
+1. On the computer where you signed in, run `npm run login -- --export .auth/session.json`.
+2. Copy `.auth/session.json` to the same folder on the server.
+3. On the server, run `npm run login -- --import .auth/session.json`.
+4. Delete `.auth/session.json` on the two computers. The file contains your session, so keep it as safe as a password.
+
+If the import does not work, connect to the server with `ssh -X` or with a remote desktop, and run `npm run login` there.
 
 ## Operation
 
@@ -152,6 +161,65 @@ systemctl --user enable --now nikombela-newz.timer
 ```
 
 With `Persistent=true`, a missed run starts when the computer is on again. To let the timer run while you are signed out, run `sudo loginctl enable-linger $USER` one time. To see the runs, use `journalctl --user -u nikombela-newz`.
+
+### Service on a server
+
+`npm run service` starts one process that does two jobs:
+
+- It serves the reader site, the same as `npm run serve`.
+- It looks for a new episode every 30 minutes.
+
+When the service starts, it makes the site from the digests. Then it does the first check. The next check starts 30 minutes after the last check stops, so two checks never run at the same time.
+
+A check opens the STV Play list one time. If the latest episode already has a digest, the check stops and costs nothing. If it has no digest, the check runs the missing episodes in date order, and updates the site after each episode.
+
+The service does not run episodes with gaps again, and it does not do the context steps that it skipped. To do these, stop the service and run `npm run daily`. Do not run `npm run daily` or `npm run news` while the service operates.
+
+If an episode fails 3 times on one day (UTC), the service does not run it again until the next day. A check that finds nothing does not write to `data/daily.log`. The same failure is written one time only.
+
+To run the service on a Linux server with systemd:
+
+1. Copy the project to the server. Install it as in "Installation". Copy your `.env`, and copy `output/` and `data/` if you have digests.
+2. Move your STV Play session to the server (see "Installation").
+3. Write the unit file `/etc/systemd/system/nikombela-newz.service`. Change the paths to your project folder and to your Node.js:
+
+```ini
+[Unit]
+Description=Nikombela Newz reader and episode checks
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/home/nikombela-newz
+Environment=PATH=/root/.nvm/versions/node/v22.24.0/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PORT=8887
+Environment=HOST=0.0.0.0
+ExecStart=/root/.nvm/versions/node/v22.24.0/bin/npm run service
+Restart=on-failure
+RestartSec=30
+User=root
+
+[Install]
+WantedBy=multi-user.target
+```
+
+4. Start the service, and let it start each time the server starts:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now nikombela-newz
+```
+
+To control the service, use `sudo service nikombela-newz start`, `stop`, `restart` or `status`. To see the checks, use `journalctl -u nikombela-newz -f`.
+
+With `HOST=0.0.0.0`, all the internet can open the site. Read "STV Play terms" before you do this.
+
+To put a new version on the server, send the committed code from your computer. Then install the packages and start the service again. The `npm` on the server must be the one from the unit file:
+
+```bash
+git archive HEAD | ssh <server> "tar -x -C /home/nikombela-newz"
+ssh <server> "cd /home/nikombela-newz && npm ci && sudo service nikombela-newz restart"
+```
 
 ### Other commands
 
@@ -265,6 +333,9 @@ Set these variables in `.env`:
 | `MODEL_EMBED` | `baai/bge-m3` |
 | `MODEL_LINK` | `anthropic/claude-haiku-5.5` |
 | `MODEL_CONTEXT` | `anthropic/claude-sonnet-5.5` |
+| `PORT` | `8080` (the port of `npm run serve` and `npm run service`) |
+| `HOST` | `127.0.0.1` (`npm run service` only; `0.0.0.0` opens the site to all networks) |
+| `CHECK_INTERVAL_MINUTES` | `30` (`npm run service` only) |
 
 To keep a run separate from the usual output, add `--root experiments/test`. For example, do this to test different settings. Git ignores `experiments/`, so a test run does not go into a commit.
 

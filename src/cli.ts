@@ -424,7 +424,7 @@ export async function runDaily(
     });
   } catch (error) {
     const errors = [describeFailure(error)];
-    result = { ok: false, retried: [], added: [], caughtUp: [], rebuilt: false, notes: [], errors };
+    result = { ok: false, retried: [], added: [], caughtUp: [], rebuilt: false, notes: [], errors, idle: false, failed: [] };
   }
 
   const listed = (ids: string[]) => ids.join(",") || "-";

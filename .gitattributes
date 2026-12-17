@@ -1,0 +1,3 @@
+# One line-ending style in the repo, so Windows and Linux clones agree
+* text=auto eol=lf
+*.woff2 binary

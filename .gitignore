@@ -1,9 +1,30 @@
+# Secrets and the STV Play session
 .env
+.env.*
+!.env.example
 .auth/
-work/
+
+# Private pipeline data: digests, transcripts, video work files and the database
 output/
-node_modules/
-.superpowers/
-*.log
-experiments/
+work/
 data/
+experiments/
+
+# Dependencies and tool output
+node_modules/
+coverage/
+test-results/
+playwright-report/
+*.log
+
+# Local tool state
+.claude/
+.superpowers/
+.playwright-mcp/
+.impeccable/review/
+.impeccable/hook.cache.json
+.impeccable/config.local.json
+
+# OS files
+.DS_Store
+Thumbs.db

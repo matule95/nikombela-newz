@@ -39,7 +39,7 @@ The one-hour Jornal da Noite in a few minutes. It follows each story across days
 - Every piece of content credits and links to the official STV site and platform.
 - Never show transcripts. The app uses only the digest data.
 - Rights: the app is free and not sold, but STV's permission is still needed before public launch. Until then, use stays private.
-- The old static pages (`src/edition.ts`) and `docs/ui-brief.md` were development tools and do not bind the new app.
+- The old static pages (`src/edition.ts`) and the old UI brief (`docs/ui-brief.md`, now removed) were development tools and do not bind the new app.
 
 ## Brand Commitments
 
@@ -53,7 +53,7 @@ The one-hour Jornal da Noite in a few minutes. It follows each story across days
   2. The story page adds what is new: disputed facts, what changed, key points, why it matters, what next.
   3. Reference material (people, quote, numbers, context, timeline, related, web, places, sources) stays closed until the reader opens it.
 - No swipe-card deck. The reader uses standard scrolling and taps.
-- Owner request (2026-12-17), proposed to replace the newspaper and FWA-style samples: easy to read and digest, not tiring on the eyes, a clear visual hierarchy, and every action clearly visible. There are no images, so text carries the design, at the quality of a premium product. Quality bar: Apple News and Apple apps, Linear/Vercel, Stripe, Axios Smart Brevity. The colour mode follows the phone's setting (this replaces "dark first"); a button still changes it by hand. Built as `experiments/proposta/`. Owner follow-up (2026-12-17): use the FWA fonts (Geist, Geist Mono) and colours (black, white, light grey, yellow) on this proposal. The owner accepted this proposal on 2026-12-17; its visual world (recorded in DESIGN.md) is now binding for the reader. Owner decision (2026-12-17): proposta is the final style for the reader. The TikTok-style vertical experiment was tried and deleted; the reader keeps standard scrolling and taps.
+- Owner request (2026-12-17), proposed to replace the newspaper and FWA-style samples: easy to read and digest, not tiring on the eyes, a clear visual hierarchy, and every action clearly visible. There are no images, so text carries the design, at the quality of a premium product. Quality bar: Apple News and Apple apps, Linear/Vercel, Stripe, Axios Smart Brevity. The colour mode follows the phone's setting (this replaces "dark first"); a button still changes it by hand. Built as `experiments/proposta/`, now `web/` (served from `output/site`). Owner follow-up (2026-12-17): use the FWA fonts (Geist, Geist Mono) and colours (black, white, light grey, yellow) on this proposal. The owner accepted this proposal on 2026-12-17; its visual world (recorded in DESIGN.md) is now binding for the reader. Owner decision (2026-12-17): proposta is the final style for the reader. The TikTok-style vertical experiment was tried and deleted; the reader keeps standard scrolling and taps.
 
 ## Evidence on Hand
 

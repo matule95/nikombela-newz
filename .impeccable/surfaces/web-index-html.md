@@ -1,13 +1,13 @@
 ---
 version: 1
-slug: "experiments-proposta-index-html"
-primary_target: "experiments/proposta/index.html"
-related_targets: []
+slug: "web-index-html"
+primary_target: "web/index.html"
+related_targets: ["web/app.css", "web/app.js"]
 ---
 
-# Surface: reader app, proposal (day, story, missed days, editions)
+# Surface: reader app (day, story, missed days, editions)
 
-Scope: the phone reader, rebuilt as a premium text-only product. Visitor mode: Read (with Operate wayfinding). Product truth: PRODUCT.md. Build lives in experiments/proposta/ (git-ignored); data from experiments/basics/data.js. Replaces the newspaper (experiments/jornal) and FWA-style (experiments/fwa) samples as the lead direction; both stay for comparison.
+Scope: the phone reader, rebuilt as a premium text-only product. Visitor mode: Read (with Operate wayfinding). Product truth: PRODUCT.md. Build lives in web/ (tracked); src/site.ts copies it to output/site with data/editions.json and one data/<id>.json for each digest (moved from experiments/proposta on 2026-12-17). It replaced the newspaper and FWA-style samples, which were deleted on 2026-12-17.
 
 Audience and job: a reader in Mozambique on a mid-range phone, evening or next morning, catching up on Jornal da Noite in about 2 minutes, then opening the stories that matter.
 

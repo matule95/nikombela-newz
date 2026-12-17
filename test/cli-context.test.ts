@@ -163,41 +163,43 @@ test("context cost starts from zero on each run", async () => {
   expect(costs).toEqual([0]);
 });
 
-const page = (name: string) => join(root, "output", name);
+const siteData = (name: string) => join(root, "output", "site", "data", name);
+const indexIds = () =>
+  (JSON.parse(readFileSync(siteData("editions.json"), "utf8")).editions as { id: string }[]).map((e) => e.id);
 
-test("context writes the page and the index", async () => {
+test("context writes the edition and the index", async () => {
   await saveDigest("2026-10-31");
   await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
-  expect(existsSync(page("2026-10-31.html"))).toBe(true);
-  expect(existsSync(page("index.html"))).toBe(true);
+  expect(existsSync(siteData("2026-10-31.json"))).toBe(true);
+  expect(indexIds()).toEqual(["2026-10-31"]);
 });
 
-test("the page is written when context is skipped", async () => {
+test("the edition is written when context is skipped", async () => {
   deps.context = fails();
   await saveDigest("2026-10-31");
   await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
-  expect(existsSync(page("2026-10-31.html"))).toBe(true);
+  expect(existsSync(siteData("2026-10-31.json"))).toBe(true);
 });
 
-test("a rebuild writes every page", async () => {
+test("a rebuild writes every edition", async () => {
   await saveDigest("2026-10-30");
   await saveDigest("2026-10-31");
   await run({ contextOnly: true, rebuild: true, force: false, root }, deps);
-  expect(existsSync(page("2026-10-30.html"))).toBe(true);
-  expect(existsSync(page("2026-10-31.html"))).toBe(true);
-  expect(readFileSync(page("index.html"), "utf8")).toContain("2026-10-30.html");
+  expect(existsSync(siteData("2026-10-30.json"))).toBe(true);
+  expect(existsSync(siteData("2026-10-31.json"))).toBe(true);
+  expect(indexIds()).toEqual(["2026-10-30", "2026-10-31"]);
 });
 
 test("the index keeps earlier days", async () => {
   await saveDigest("2026-10-30");
   await saveDigest("2026-10-31");
   await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
-  expect(readFileSync(page("index.html"), "utf8")).toContain("2026-10-30.html");
+  expect(indexIds()).toEqual(["2026-10-30", "2026-10-31"]);
 });
 
-test("a full run writes the page", async () => {
+test("a full run writes the edition", async () => {
   await run({ force: false, root }, deps);
-  expect(existsSync(page("2026-10-31.html"))).toBe(true);
+  expect(existsSync(siteData("2026-10-31.json"))).toBe(true);
 });
 
 test("a successful context step is recorded in the digest", async () => {
@@ -211,4 +213,13 @@ test("a skipped context step leaves that unrecorded", async () => {
   await saveDigest("2026-10-31");
   await run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps);
   expect(JSON.parse(readFileSync(digestFile("2026-10-31"), "utf8")).run.context_applied).toBe(false);
+});
+
+test("a site that can't be built does not fail the run", async () => {
+  deps.pages = async () => {
+    throw new Error("web folder missing");
+  };
+  await saveDigest("2026-10-31");
+  await expect(run({ date: "2026-10-31", contextOnly: true, force: false, root }, deps)).resolves.toBeTruthy();
+  expect(lines.some((line) => line.startsWith("Pages: the site was not built: web folder missing"))).toBe(true);
 });

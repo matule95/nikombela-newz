@@ -83,8 +83,8 @@ test("a digest failure leaves the saved output alone", async () => {
   expect(existsSync(join(root, "output", "2026-10-31-digest.json"))).toBe(false);
 });
 
-test("npm run digest writes the page", async () => {
+test("npm run digest writes the edition", async () => {
   await writeFile(join(root, "output", "2026-10-31.json"), JSON.stringify(saved));
   await run({ ...digestOnly, date: "2026-10-31", root }, deps);
-  expect(existsSync(join(root, "output", "2026-10-31.html"))).toBe(true);
+  expect(existsSync(join(root, "output", "site", "data", "2026-10-31.json"))).toBe(true);
 });

@@ -10,7 +10,6 @@ import { Checkpoint } from "./checkpoint.js";
 import { type Config, loadConfig } from "./config.js";
 import { daily, type DailyResult } from "./daily.js";
 import type { Selection } from "./dates.js";
-import { readingMinutes, renderEdition, renderIndex } from "./edition.js";
 import { checkTools } from "./ffmpeg.js";
 import { AccountLimitError, CostLedger, OpenRouter } from "./openrouter.js";
 import { EpisodeDigest, EpisodeOutput, type StepCost, Story } from "./schema.js";
@@ -19,11 +18,12 @@ import { digestEpisode } from "./steps/digest.js";
 import { downloadEpisode } from "./steps/download.js";
 import { findEpisode, findMissing } from "./steps/find.js";
 import { hear } from "./steps/hear.js";
-import { buildOutput, cleanupMedia, writeOutput, writeText } from "./steps/output.js";
+import { buildOutput, cleanupMedia, writeOutput } from "./steps/output.js";
 import { researchStories } from "./steps/research.js";
 import { see } from "./steps/see.js";
 import { type BuiltStory, storify } from "./steps/storify.js";
 import { summariseStories } from "./steps/summarise.js";
+import { buildSite, DIGEST_SUFFIX, digestIds } from "./site.js";
 import { Store } from "./store.js";
 
 const SITE_HOST = "www.stvplay.co.mz";
@@ -31,7 +31,6 @@ const KEPT_ON_FORCE = "video.mp4";
 const STORIFY_INPUT = "storify-input";
 const DIGEST_DIR = "digest";
 const CONTEXT_DIR = "context";
-const DIGEST_SUFFIX = "-digest.json";
 const CONTEXT_SKIPPED = "Context skipped:";
 const STORY_DEPENDENT = ["research", "summary", DIGEST_DIR];
 const BuiltStories = z.array(Story.omit({ research: true, summary: true, summary_basis: true }));
@@ -105,6 +104,7 @@ export interface RunDeps {
   cleanupMedia: (workDir: string) => Promise<void>;
   log: (line: string) => void;
   onSpend?: (usd: number) => void;
+  pages?: (root: string, log: (line: string) => void) => Promise<unknown>;
 }
 
 const realDeps: RunDeps = {
@@ -145,15 +145,6 @@ export function describeFailure(error: unknown): string {
 const stepLine = (name: string, s: StepCost) =>
   `  ${name}: $${s.usd.toFixed(2)}, ${s.calls} calls, ${s.retries} retries`;
 
-async function digestIds(root: string): Promise<string[]> {
-  const outputDir = join(root, "output");
-  const names = existsSync(outputDir) ? await readdir(outputDir) : [];
-  return names
-    .filter((name) => name.endsWith(DIGEST_SUFFIX))
-    .map((name) => name.slice(0, -DIGEST_SUFFIX.length))
-    .sort();
-}
-
 async function clearProgress(workDir: string): Promise<void> {
   if (!existsSync(workDir)) return;
   const entries = (await readdir(workDir)).filter((name) => name !== KEPT_ON_FORCE);
@@ -187,18 +178,13 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   const readDigest = async (id: string) =>
     EpisodeDigest.parse(JSON.parse(await readFile(digestFor(id), "utf8")));
 
-  const writeIndex = async () => {
-    const entries = await Promise.all(
-      (await digestIds(root)).map(async (id) => {
-        const digest = await readDigest(id);
-        return { id, date: digest.episode.date, stories: digest.stories.length, quick: readingMinutes(digest).quick };
-      }),
-    );
-    await writeText(join(root, "output", "index.html"), renderIndex(entries));
-  };
-
-  const writePage = async (id: string) => {
-    await writeText(join(root, "output", `${id}.html`), renderEdition(await readDigest(id)));
+  // The site is free to build again (npm run pages), so a failure here must not fail a paid run.
+  const writeSite = async () => {
+    try {
+      await (deps.pages ?? ((dir, log) => buildSite(dir, { log })))(root, deps.log);
+    } catch (error) {
+      deps.log(`Pages: the site was not built: ${reasonFor(error)}. Run \`npm run pages\` to build it again.`);
+    }
   };
 
   const contextFor = async (id: string, digest: EpisodeDigest, path: string): Promise<EpisodeDigest> => {
@@ -261,9 +247,8 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     if (existsSync(rebuilding)) await rename(rebuilding, dbPath);
     for (const [i, id] of ids.entries()) {
       await writeOutput(digestFor(id), updated[i]);
-      await writePage(id);
     }
-    await writeIndex();
+    await writeSite();
     return dbPath;
   }
 
@@ -271,8 +256,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
     const id = opts.date!;
     if (!existsSync(digestFor(id))) throw new Error(`No digest for ${id}. Run \`npm run news\` for it first.`);
     await tryContext(id);
-    await writePage(id);
-    await writeIndex();
+    await writeSite();
     return digestFor(id);
   }
 
@@ -284,8 +268,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
       EpisodeOutput.parse(JSON.parse(await readFile(path, "utf8"))),
     );
     await tryContext(opts.date!);
-    await writePage(opts.date!);
-    await writeIndex();
+    await writeSite();
     deps.log(`Done: ${digestPath}`);
     return digestPath;
   }
@@ -376,8 +359,7 @@ export async function run(opts: Options, deps: RunDeps = realDeps): Promise<stri
   deps.log("[context]");
   await tryContext(id);
   await step("page", async () => {
-    await writePage(id);
-    await writeIndex();
+    await writeSite();
   });
 
   for (const [name, cost] of Object.entries(ledger.steps)) deps.log(stepLine(name, cost));

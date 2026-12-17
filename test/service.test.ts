@@ -117,3 +117,10 @@ test("runLoop waits after each check and never overlaps", async () => {
   await runLoop(tick, 1_800_000, sleep, () => sleeps >= 2);
   expect(events).toEqual(["start", "end", "sleep 1800000", "start", "end", "sleep 1800000"]);
 });
+
+test("the same failure after idle checks is recorded again", async () => {
+  script(result({ ok: false, errors: ["a"] }), result({ idle: true }), result({ ok: false, errors: ["a"] }));
+  const service = createService(deps);
+  for (let i = 0; i < 3; i++) await service.tick();
+  expect(appended).toHaveLength(2);
+});

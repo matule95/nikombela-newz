@@ -37,6 +37,8 @@ export function createService(deps: ServiceDeps): { tick: () => Promise<void> } 
 
   const record = async (line: string, result: DailyResult) => {
     for (const date of result.failed) failures.set(key(date), (failures.get(key(date)) ?? 0) + 1);
+    // Any check that ends well closes the last failure, so the same failure later is written again.
+    if (result.ok) lastFailure = null;
     if (result.idle) {
       deps.log("Check: no new episode.");
       return;

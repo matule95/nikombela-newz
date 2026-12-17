@@ -312,3 +312,67 @@ test("dates older than the first digest are never fetched", async () => {
   deps.findMissing = async () => ["2026-10-30", "2026-10-31", "2026-11-01"];
   expect((await daily(deps)).added).toEqual([]);
 });
+
+test("a failed episode is named in failed", async () => {
+  deps.findMissing = async () => ["2026-11-01"];
+  deps.runEpisode = failOn("2026-11-01");
+  expect((await daily(deps)).failed).toEqual(["2026-11-01"]);
+});
+
+test("service mode: the latest date with a digest means nothing runs", async () => {
+  deps.service = { blocked: () => false };
+  deps.digestIds = async () => ["2026-11-01", "2026-11-02"];
+  deps.storedEpisodes = () => ["2026-11-01", "2026-11-02"];
+  deps.keptVideo = () => true;
+  deps.findMissing = async () => ["2026-10-31", "2026-11-02"];
+  const result = await daily(deps);
+  expect(calls).toEqual([]);
+  expect(result).toMatchObject({ ok: true, idle: true });
+});
+
+test("service mode: no retries and no context catch-up", async () => {
+  deps.service = { blocked: () => false };
+  deps.digestIds = async () => ["2026-11-01"];
+  deps.keptVideo = () => true;
+  deps.needsContext = async () => true;
+  deps.findMissing = async () => ["2026-11-02"];
+  const result = await daily(deps);
+  expect(calls).toEqual(["run 2026-11-02"]);
+  expect(result.idle).toBe(false);
+});
+
+test("service mode: missing dates run oldest first", async () => {
+  deps.service = { blocked: () => false };
+  deps.digestIds = async () => ["2026-10-31"];
+  deps.storedEpisodes = () => ["2026-10-31"];
+  deps.findMissing = async () => ["2026-11-01", "2026-11-02"];
+  await daily(deps);
+  expect(calls).toEqual(["run 2026-11-01", "run 2026-11-02"]);
+});
+
+test("service mode: a blocked date stops the check, and later dates wait", async () => {
+  deps.service = { blocked: (date) => date === "2026-11-01" };
+  deps.findMissing = async () => ["2026-11-01", "2026-11-02"];
+  const result = await daily(deps);
+  expect(calls).toEqual([]);
+  expect(result.notes.join()).toMatch(/2026-11-01.*tomorrow/);
+  expect(result.ok).toBe(true);
+});
+
+test("service mode: only dates after today listed is idle", async () => {
+  deps.service = { blocked: () => false };
+  deps.findMissing = async () => ["2026-11-30"];
+  const result = await daily(deps);
+  expect(calls).toEqual([]);
+  expect(result.idle).toBe(true);
+});
+
+test("service mode: out of credit stops the check", async () => {
+  deps.service = { blocked: () => false };
+  deps.findMissing = async () => ["2026-11-01", "2026-11-02"];
+  deps.runEpisode = failOn("2026-11-01");
+  deps.outOfCredit = () => true;
+  const result = await daily(deps);
+  expect(calls).toEqual(["run 2026-11-01"]);
+  expect(result.ok).toBe(false);
+});

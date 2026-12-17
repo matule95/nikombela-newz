@@ -1,0 +1,84 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [
+      "experiments/app/**",
+      "experiments/basics/**",
+      "experiments/before-edition/**",
+      "experiments/cheap/**",
+      "experiments/fwa/**",
+      "experiments/hybrid/**",
+      "experiments/jornal/**",
+      "experiments/jornal-sample.html",
+      "experiments/selo-sample.html"
+    ],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/1852-1796285397/content/catchup-layout.html"
+        ],
+        "createdAt": "2026-12-03T08:10:36.526Z",
+        "reason": "Claude: throwaway grey wireframe in brainstorm companion, scaled-down phone mockups, not product UI"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/1852-1796285397/content/catchup-layout.html"
+        ],
+        "createdAt": "2026-12-03T08:10:36.679Z",
+        "reason": "Claude: throwaway wireframe, three phones scaled down side by side, not product UI"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/1852-1796285397/content/catchup-layout.html"
+        ],
+        "createdAt": "2026-12-03T08:10:46.086Z",
+        "reason": "Claude: throwaway wireframe, three phones scaled down side by side in brainstorm companion, not product UI"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/1852-1796285397/content/catchup-layout.html"
+        ],
+        "createdAt": "2026-12-03T08:10:46.256Z",
+        "reason": "Claude: throwaway wireframe, three phones scaled down side by side in brainstorm companion, not product UI"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/1852-1796285397/content/card-hooks.html"
+        ],
+        "createdAt": "2026-12-03T08:20:18.696Z",
+        "reason": "Claude: throwaway wireframe in brainstorm companion (tiny tag chips), not product UI"
+      },
+      {
+        "rule": "clipped-overflow-container",
+        "value": "*",
+        "files": [
+          "experiments/selo-sample.html"
+        ],
+        "createdAt": "2026-12-04T18:34:35.443Z",
+        "reason": "Claude: sample page; the phone frame clips its own content on purpose, nothing there needs to escape"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-17T07:26:42.986Z",
+        "reason": "Owner asked for the FWA fonts on the proposal (2026-12-17)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-17T07:26:43.144Z",
+        "reason": "Owner asked for the FWA fonts on the proposal (2026-12-17)"
+      }
+    ]
+  }
+}

@@ -1,0 +1,785 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T12:58:47+00:00",
+  "title": "Design System: Nikombela Newz",
+  "extensions": {
+    "colorMeta": {
+      "bar-black": {
+        "role": "neutral",
+        "displayName": "Bar Black",
+        "canonical": "oklch(0.0% 0.000 0.0)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "signal-yellow": {
+        "role": "primary",
+        "displayName": "Signal Yellow",
+        "canonical": "oklch(85.7% 0.175 88.5)",
+        "tonalRamp": [
+          "#100A00",
+          "#302300",
+          "#533F00",
+          "#785D03",
+          "#A07D07",
+          "#CA9F17",
+          "#F5C21A",
+          "#FFEDC1"
+        ]
+      },
+      "on-yellow": {
+        "role": "neutral",
+        "displayName": "Ink On Yellow",
+        "canonical": "oklch(18.2% 0.004 264.5)",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242527",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#A4A5A8",
+          "#C8C9CC",
+          "#EDEEF1"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Cool Ground",
+        "canonical": "oklch(96.1% 0.003 264.5)",
+        "tonalRamp": [
+          "#0A0B0C",
+          "#242526",
+          "#414243",
+          "#606163",
+          "#818284",
+          "#A4A5A7",
+          "#C8C9CB",
+          "#EDEEF0"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "White Surface",
+        "canonical": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "raise": {
+        "role": "neutral",
+        "displayName": "Raised Grey",
+        "canonical": "oklch(93.6% 0.005 258.3)",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242527",
+          "#404244",
+          "#606164",
+          "#818285",
+          "#A3A5A8",
+          "#C7C9CC",
+          "#EDEFF2"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover Wash",
+        "canonical": "oklch(97.9% 0.002 247.8)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#242526",
+          "#414243",
+          "#606162",
+          "#818283",
+          "#A4A5A6",
+          "#C8C9CA",
+          "#EDEEEF"
+        ]
+      },
+      "press": {
+        "role": "neutral",
+        "displayName": "Press Grey",
+        "canonical": "oklch(94.8% 0.005 258.3)",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242527",
+          "#404244",
+          "#606164",
+          "#818285",
+          "#A3A5A8",
+          "#C7C9CC",
+          "#EDEFF2"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(18.2% 0.004 264.5)",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242527",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#A4A5A8",
+          "#C8C9CC",
+          "#EDEEF1"
+        ]
+      },
+      "text2": {
+        "role": "neutral",
+        "displayName": "Secondary Text",
+        "canonical": "oklch(36.3% 0.013 261.7)",
+        "tonalRamp": [
+          "#080B11",
+          "#22252C",
+          "#3E4249",
+          "#5D6169",
+          "#7E838A",
+          "#A0A5AE",
+          "#C4C9D2",
+          "#EAEFF8"
+        ]
+      },
+      "meta": {
+        "role": "neutral",
+        "displayName": "Meta Grey",
+        "canonical": "oklch(50.2% 0.016 262.3)",
+        "tonalRamp": [
+          "#080B12",
+          "#21252D",
+          "#3E424B",
+          "#5C616A",
+          "#7D838C",
+          "#A0A5AF",
+          "#C4C9D4",
+          "#E9EFF9"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(91.5% 0.006 264.5)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#242528",
+          "#404245",
+          "#5F6165",
+          "#808286",
+          "#A3A5A9",
+          "#C7C9CD",
+          "#ECEEF2"
+        ]
+      },
+      "line2": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "oklch(84.5% 0.009 264.5)",
+        "tonalRamp": [
+          "#090B0F",
+          "#23252A",
+          "#404247",
+          "#5F6166",
+          "#808288",
+          "#A2A5AB",
+          "#C6C9CF",
+          "#EBEEF5"
+        ]
+      },
+      "act-hover": {
+        "role": "neutral",
+        "displayName": "Ink Hover",
+        "canonical": "oklch(29.7% 0.008 264.4)",
+        "tonalRamp": [
+          "#090B0F",
+          "#232529",
+          "#404246",
+          "#5F6166",
+          "#808287",
+          "#A2A5AA",
+          "#C6C9CE",
+          "#ECEEF4"
+        ]
+      },
+      "warn-wash": {
+        "role": "primary",
+        "displayName": "Dispute Wash",
+        "canonical": "oklch(97.5% 0.040 94.7)",
+        "tonalRamp": [
+          "#0F0B00",
+          "#2B250C",
+          "#494229",
+          "#686147",
+          "#8A8267",
+          "#ADA589",
+          "#D1C9AC",
+          "#F7EFD1"
+        ]
+      },
+      "warn-line": {
+        "role": "primary",
+        "displayName": "Dispute Edge",
+        "canonical": "oklch(87.3% 0.129 94.8)",
+        "tonalRamp": [
+          "#0F0B00",
+          "#2D2400",
+          "#4F4100",
+          "#736003",
+          "#9A8007",
+          "#BFA334",
+          "#E4C85E",
+          "#FFEFB3"
+        ]
+      },
+      "bar-ink2": {
+        "role": "neutral",
+        "displayName": "Bar Icon Grey",
+        "canonical": "oklch(83.6% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "bar-ink3": {
+        "role": "neutral",
+        "displayName": "Bar Meta Grey",
+        "canonical": "oklch(68.6% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#A5A5A5",
+          "#C9C9C9",
+          "#EEEEEE"
+        ]
+      },
+      "bar-hover": {
+        "role": "neutral",
+        "displayName": "Bar Hover",
+        "canonical": "oklch(24.0% 0.004 286.1)",
+        "tonalRamp": [
+          "#0B0B0D",
+          "#252527",
+          "#424244",
+          "#616163",
+          "#828284",
+          "#A5A5A7",
+          "#C9C9CB",
+          "#EEEEF1"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Night Ground",
+        "canonical": "oklch(15.0% 0.002 286.1)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252526",
+          "#424243",
+          "#616162",
+          "#828283",
+          "#A5A5A6",
+          "#C9C9CA",
+          "#EEEEF0"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Night Surface",
+        "canonical": "oklch(20.1% 0.002 286.2)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252526",
+          "#424243",
+          "#616162",
+          "#828283",
+          "#A5A5A6",
+          "#C9C9CA",
+          "#EEEEF0"
+        ]
+      },
+      "raise-dark": {
+        "role": "neutral",
+        "displayName": "Night Raise",
+        "canonical": "oklch(26.0% 0.006 271.2)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#242528",
+          "#414245",
+          "#606165",
+          "#818286",
+          "#A3A5A9",
+          "#C8C9CD",
+          "#EDEEF2"
+        ]
+      },
+      "hover-dark": {
+        "role": "neutral",
+        "displayName": "Night Hover",
+        "canonical": "oklch(23.1% 0.004 264.5)",
+        "tonalRamp": [
+          "#0A0B0D",
+          "#242527",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#A4A5A8",
+          "#C8C9CC",
+          "#EDEEF1"
+        ]
+      },
+      "press-dark": {
+        "role": "neutral",
+        "displayName": "Night Press",
+        "canonical": "oklch(27.7% 0.006 271.2)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#242528",
+          "#414245",
+          "#606165",
+          "#818286",
+          "#A4A5A9",
+          "#C8C9CD",
+          "#EDEEF2"
+        ]
+      },
+      "text-dark": {
+        "role": "neutral",
+        "displayName": "Night Ink",
+        "canonical": "oklch(96.1% 0.001 286.4)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#252526",
+          "#424243",
+          "#616162",
+          "#828283",
+          "#A5A5A6",
+          "#C9C9CA",
+          "#EEEEEF"
+        ]
+      },
+      "text2-dark": {
+        "role": "neutral",
+        "displayName": "Night Secondary Text",
+        "canonical": "oklch(79.2% 0.007 268.5)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#232529",
+          "#404246",
+          "#5F6166",
+          "#808287",
+          "#A3A5AA",
+          "#C7C9CE",
+          "#ECEEF4"
+        ]
+      },
+      "meta-dark": {
+        "role": "neutral",
+        "displayName": "Night Meta Grey",
+        "canonical": "oklch(65.3% 0.012 269.5)",
+        "tonalRamp": [
+          "#090B10",
+          "#23252B",
+          "#3F4249",
+          "#5E6168",
+          "#7F828A",
+          "#A2A5AD",
+          "#C6C9D1",
+          "#EBEEF7"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Night Hairline",
+        "canonical": "oklch(27.7% 0.006 271.2)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#242528",
+          "#414245",
+          "#606165",
+          "#818286",
+          "#A4A5A9",
+          "#C8C9CD",
+          "#EDEEF2"
+        ]
+      },
+      "line2-dark": {
+        "role": "neutral",
+        "displayName": "Night Strong Hairline",
+        "canonical": "oklch(35.3% 0.007 274.8)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#242529",
+          "#414246",
+          "#606165",
+          "#818287",
+          "#A3A5A9",
+          "#C8C9CE",
+          "#EDEEF3"
+        ]
+      },
+      "pill-on-dark": {
+        "role": "neutral",
+        "displayName": "Night Current Pill",
+        "canonical": "oklch(29.8% 0.007 274.7)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#242529",
+          "#414246",
+          "#606165",
+          "#818287",
+          "#A3A5AA",
+          "#C7C9CE",
+          "#EDEEF3"
+        ]
+      },
+      "pill-on-line-dark": {
+        "role": "neutral",
+        "displayName": "Night Current Pill Edge",
+        "canonical": "oklch(41.4% 0.008 277.0)",
+        "tonalRamp": [
+          "#0A0B0F",
+          "#242529",
+          "#414247",
+          "#606166",
+          "#818287",
+          "#A3A5AA",
+          "#C7C9CF",
+          "#EDEEF4"
+        ]
+      },
+      "warn-wash-dark": {
+        "role": "primary",
+        "displayName": "Night Dispute Wash",
+        "canonical": "oklch(22.4% 0.035 93.0)",
+        "tonalRamp": [
+          "#100B00",
+          "#2B2510",
+          "#48422D",
+          "#68614B",
+          "#89826B",
+          "#ACA58D",
+          "#D1C9B0",
+          "#F6EED5"
+        ]
+      },
+      "warn-line-dark": {
+        "role": "primary",
+        "displayName": "Night Dispute Edge",
+        "canonical": "oklch(36.2% 0.065 91.4)",
+        "tonalRamp": [
+          "#100A00",
+          "#2E2401",
+          "#4F4113",
+          "#6F6034",
+          "#908155",
+          "#B4A476",
+          "#D8C899",
+          "#FEEEBE"
+        ]
+      },
+      "bar-line-dark": {
+        "role": "neutral",
+        "displayName": "Night Bar Edge",
+        "canonical": "oklch(23.9% 0.006 271.2)",
+        "tonalRamp": [
+          "#0A0B0E",
+          "#242528",
+          "#414245",
+          "#606165",
+          "#818286",
+          "#A3A5A9",
+          "#C8C9CD",
+          "#EDEEF3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Day title and story title; 34px at 48rem and wider."
+      },
+      "display-wide": {
+        "displayName": "Display (wide)",
+        "purpose": "Display size at 48rem and wider."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section heads, opening story title, end block."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "\"Pontos-chave\" and \"Mais detalhes\"."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "\"Nikombela\" with \"Newz\" on the yellow block."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Story summary under the title; the quote."
+      },
+      "row-title": {
+        "displayName": "Row title",
+        "purpose": "Story titles in rows; reference row labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default reading text; Smart Brevity paragraphs."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Row summaries, callout lists, reference text."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Button labels."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Small buttons, pills, bar text button."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Day subtitle, byline, credit."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "\"Lida\", \"Desde 27 Nov\", counts, dock label."
+      },
+      "numeric": {
+        "displayName": "Numeric",
+        "purpose": "Geist Mono with tabular numbers; numbers only."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "The one easing curve: a fast start and a soft stop."
+      },
+      {
+        "name": "state",
+        "value": "160ms",
+        "purpose": "Background and colour changes on buttons, rows, the opening story and reference rows."
+      },
+      {
+        "name": "pill",
+        "value": "200ms",
+        "purpose": "Section pill background, colour and border changes."
+      },
+      {
+        "name": "chevron",
+        "value": "220ms",
+        "purpose": "Chevron turns 90 degrees when a reference row opens."
+      },
+      {
+        "name": "progress",
+        "value": "400ms",
+        "purpose": "Day progress fill, transform scaleX."
+      },
+      {
+        "name": "reading-line",
+        "value": "scroll-linked (requestAnimationFrame)",
+        "purpose": "Yellow reading line on the story bar, transform scaleX."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none",
+        "purpose": "prefers-reduced-motion turns off all transitions and smooth scroll; states still update."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide",
+        "value": "48rem",
+        "purpose": "Column 44rem, gutter 24px, display 34px, opening story 28px."
+      }
+    ],
+    "themes": {
+      "modes": [
+        "auto",
+        "light",
+        "dark"
+      ],
+      "source": "prefers-color-scheme, overridden by data-theme on <html> (light | dark); the bar button cycles auto -> light -> dark.",
+      "focus": {
+        "light": "#111214",
+        "dark": "#FFC800",
+        "bar": "#FFC800"
+      },
+      "selection": {
+        "background": "#FFC800",
+        "text": "#111214"
+      },
+      "themeColorMeta": "#000000"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one solid ink action on a screen.",
+      "html": "<button class=\"ds-btn-primary\">Continuar para hoje<svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 10h11.5M11 5.5l4.5 4.5-4.5 4.5\"/></svg></button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:0;border-radius:12px;font:600 16px/1.2 var(--font, \"Geist\", system-ui, sans-serif);cursor:pointer;transition:background-color 160ms var(--ease, cubic-bezier(.16,1,.3,1)),color 160ms var(--ease, cubic-bezier(.16,1,.3,1));background:var(--act, #111214);color:var(--act-ink, #FFFFFF)}.ds-btn-primary:hover{background:var(--act-hover, #2B2D31)}.ds-btn-primary:focus-visible{outline:2px solid var(--focus, #111214);outline-offset:2px;}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Raised grey for every action after the first.",
+      "html": "<button class=\"ds-btn-secondary\">Edição anterior</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:0;border-radius:12px;font:600 16px/1.2 var(--font, \"Geist\", system-ui, sans-serif);cursor:pointer;transition:background-color 160ms var(--ease, cubic-bezier(.16,1,.3,1)),color 160ms var(--ease, cubic-bezier(.16,1,.3,1));background:var(--raise, #E8EAED);color:var(--text, #111214)}.ds-btn-secondary:hover{background:var(--press, #ECEEF1)}.ds-btn-secondary:focus-visible{outline:2px solid var(--focus, #111214);outline-offset:2px;}"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "Black 56px bar in both modes: wordmark, Edições, theme button; yellow reading line on story pages.",
+      "html": "<header class=\"ds-bar\"><div class=\"ds-bar-in\"><a class=\"ds-wm\" href=\"#\">Nikombela<span>Newz</span></a><div class=\"ds-bar-r\"><a class=\"ds-tb\" href=\"#\">Edições</a><button class=\"ds-ib\" aria-label=\"Tema: automático. Mudar o tema\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"10\" r=\"6.6\"/><path d=\"M10 3.4a6.6 6.6 0 0 1 0 13.2z\" fill=\"currentColor\"/></svg></button></div></div><div class=\"ds-readbar\"><span></span></div></header>",
+      "css": ".ds-bar{position:relative;background:#000;color:#fff;font-family:var(--font, \"Geist\", system-ui, sans-serif)}.ds-bar-in{height:56px;padding:0 6px 0 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}.ds-wm{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#fff;text-decoration:none;font:700 19px/1 var(--font, \"Geist\", system-ui, sans-serif);letter-spacing:-.035em}.ds-wm span{padding:3px 6px 4px;border-radius:4px;background:#FFC800;color:#111214}.ds-bar-r{display:flex;align-items:center;gap:2px}.ds-tb{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;color:#fff;text-decoration:none;font:600 15px/1 var(--font, \"Geist\", system-ui, sans-serif)}.ds-tb:hover{background:#1F1F21}.ds-ib{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:none;color:#C9C9C9;cursor:pointer}.ds-ib:hover{background:#1F1F21;color:#fff}.ds-bar :focus-visible{outline:2px solid #FFC800;outline-offset:2px}.ds-readbar{position:absolute;left:0;right:0;bottom:-1px;height:3px}.ds-readbar span{display:block;height:100%;background:#FFC800;transform:scaleX(.4);transform-origin:0 50%}"
+    },
+    {
+      "name": "Section Pills",
+      "kind": "chip",
+      "refersTo": "section-pill",
+      "description": "Sticky section bar; pills with mono counts; the current pill is ink (raised grey in dark).",
+      "html": "<nav class=\"ds-pills\"><button class=\"ds-pill\" aria-current=\"true\">Destaques<span>4</span></button><button class=\"ds-pill\">País<span>6</span></button><button class=\"ds-pill\">Desporto<span>2</span></button></nav>",
+      "css": ".ds-pills{display:flex;gap:8px;padding:10px 16px;background:var(--ground, #F1F2F4);overflow-x:auto}.ds-pill{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 15px;border-radius:999px;background:var(--surface, #FFFFFF);border:1px solid var(--line, #E1E3E7);color:var(--text, #111214);font:600 15px/1 var(--font, \"Geist\", system-ui, sans-serif);cursor:pointer;transition:background-color 200ms var(--ease, cubic-bezier(.16,1,.3,1)),color 200ms var(--ease, cubic-bezier(.16,1,.3,1)),border-color 200ms var(--ease, cubic-bezier(.16,1,.3,1))}.ds-pill span{font-family:var(--mono, \"Geist Mono\", ui-monospace, monospace);font-variant-numeric:tabular-nums;font-size:13px;font-weight:400;color:var(--meta, #5F646D)}.ds-pill:hover{background:var(--hover, #F7F8F9)}.ds-pill[aria-current]{background:var(--pill-on, #111214);border-color:var(--pill-on-line, #111214);color:var(--pill-on-ink, #FFFFFF)}.ds-pill[aria-current] span{color:inherit;opacity:.75}.ds-pill:focus-visible{outline:2px solid var(--focus, #111214);outline-offset:2px;}"
+    },
+    {
+      "name": "Inset Grouped List",
+      "kind": "card",
+      "refersTo": "list-group",
+      "description": "Stories as rows in one white group: inset hairlines, chevrons, dispute badge, read state.",
+      "html": "<ol class=\"ds-list\"><li class=\"ds-row\"><a href=\"#\"><div class=\"ds-row-main\"><h3>Governo aprova novo salário mínimo</h3><p>O aumento entra em vigor em Abril para todos os sectores.</p><span class=\"ds-meta\"><span class=\"ds-badge-warn\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 3.2l7.2 12.6H2.8z\"/><path d=\"M10 8.4v3.4M10 14.1v.1\"/></svg>2 factos em disputa</span></span></div><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5l5 5-5 5\"/></svg></a></li><li class=\"ds-row is-read\"><a href=\"#\"><div class=\"ds-row-main\"><h3>Chuvas fortes no centro do país</h3><p>O INAM prevê mais chuva até sexta-feira.</p><span class=\"ds-meta\"><span class=\"ds-m\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 10.5l3.5 3.5 7.5-8\"/></svg>Lida</span></span></div><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 5l5 5-5 5\"/></svg></a></li></ol>",
+      "css": ".ds-list{list-style:none;margin:0;padding:0;background:var(--surface, #FFFFFF);border-radius:14px;overflow:hidden;font-family:var(--font, \"Geist\", system-ui, sans-serif)}.ds-row{position:relative}.ds-row+.ds-row::before{content:\"\";position:absolute;left:16px;right:0;top:0;height:1px;background:var(--line, #E1E3E7)}.ds-row a{display:flex;align-items:center;gap:10px;padding:12px 10px 12px 16px;color:var(--text, #111214);text-decoration:none;transition:background-color 160ms var(--ease, cubic-bezier(.16,1,.3,1))}.ds-row a:hover{background:var(--hover, #F7F8F9)}.ds-row a:active{background:var(--press, #ECEEF1)}.ds-row a:focus-visible{outline:2px solid var(--focus, #111214);outline-offset:2px;}.ds-row-main{flex:1;min-width:0}.ds-row h3{margin:0;font:600 17px/1.3 var(--font, \"Geist\", system-ui, sans-serif);letter-spacing:-.015em}.ds-row p{margin:3px 0 0;font:400 16px/1.45 var(--font, \"Geist\", system-ui, sans-serif);color:var(--text2, #3A3E45)}.ds-row svg{flex:none;color:var(--meta, #5F646D)}.ds-row .ds-meta svg{color:inherit}.ds-row.is-read h3{color:var(--text2, #3A3E45)}.ds-row.is-read p{color:var(--meta, #5F646D)}.ds-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:7px}.ds-badge-warn{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:0 10px 0 8px;border-radius:999px;background:#FFC800;color:#111214;font:600 13px/1 var(--font, \"Geist\", system-ui, sans-serif)}.ds-m{display:inline-flex;align-items:center;gap:5px;font:400 13px/1.3 var(--font, \"Geist\", system-ui, sans-serif);color:var(--meta, #5F646D)}.ds-row .ds-m svg{color:var(--text, #111214)}"
+    },
+    {
+      "name": "Dispute Callout",
+      "kind": "custom",
+      "refersTo": "callout-dispute",
+      "description": "\"Em disputa\" on the story page: yellow wash, full hairline border, yellow round head.",
+      "html": "<aside class=\"ds-callout-warn\"><h2><svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 3.2l7.2 12.6H2.8z\"/><path d=\"M10 8.4v3.4M10 14.1v.1\"/></svg>Em disputa</h2><ul><li>O número de deslocados varia entre fontes oficiais.</li></ul></aside>",
+      "css": ".ds-callout-warn{padding:14px 16px 6px;border-radius:14px;background:var(--warn-wash, #FFF7D9);border:1px solid var(--warn-line, #F0D46A);color:var(--text, #111214);font-family:var(--font, \"Geist\", system-ui, sans-serif)}.ds-callout-warn h2{display:inline-flex;align-items:center;gap:6px;min-height:28px;margin:0 0 10px;padding:0 11px 0 9px;border-radius:999px;background:#FFC800;color:#111214;font:700 15px/1.3 var(--font, \"Geist\", system-ui, sans-serif)}.ds-callout-warn ul{margin:0;padding-left:18px;font:400 16px/1.55 var(--font, \"Geist\", system-ui, sans-serif)}.ds-callout-warn li{margin-bottom:8px}"
+    },
+    {
+      "name": "Progress Card",
+      "kind": "custom",
+      "refersTo": "progress-card",
+      "description": "Day progress: mono count and a 6px track that fills in ink with transform.",
+      "html": "<div class=\"ds-prog\"><div class=\"ds-prog-row\"><span><span class=\"ds-num\">5 de 14</span>&nbsp;vistas</span><button class=\"ds-btn-sm\">Continuar onde parou</button></div><div class=\"ds-track\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"14\" aria-valuenow=\"5\"><span></span></div></div>",
+      "css": ".ds-prog{padding:12px 14px 14px 16px;background:var(--surface, #FFFFFF);border-radius:14px;color:var(--text, #111214);font:600 16px/1.3 var(--font, \"Geist\", system-ui, sans-serif)}.ds-prog-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}.ds-num{font-family:var(--mono, \"Geist Mono\", ui-monospace, monospace);font-variant-numeric:tabular-nums;word-spacing:-.3em}.ds-btn-sm{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--act, #111214);color:var(--act-ink, #FFFFFF);font:600 15px/1.2 var(--font, \"Geist\", system-ui, sans-serif);cursor:pointer;transition:background-color 160ms var(--ease, cubic-bezier(.16,1,.3,1))}.ds-btn-sm:hover{background:var(--act-hover, #2B2D31)}.ds-btn-sm:focus-visible{outline:2px solid var(--focus, #111214);outline-offset:2px;}.ds-track{height:6px;margin-top:10px;border-radius:3px;background:var(--raise, #E8EAED);overflow:hidden}.ds-track span{display:block;height:100%;border-radius:3px;background:var(--act, #111214);transform:scaleX(.357);transform-origin:0 50%;transition:transform 400ms var(--ease, cubic-bezier(.16,1,.3,1))}"
+    },
+    {
+      "name": "Next-Story Dock",
+      "kind": "button",
+      "refersTo": "button-next",
+      "description": "Fixed bottom ink button on story pages; next title clamped to two lines.",
+      "html": "<div class=\"ds-dock\"><a class=\"ds-next\" href=\"#\"><span class=\"ds-nx\"><span class=\"ds-nx-l\">Próxima<span class=\"ds-sep\">·</span><span class=\"ds-num\">4&nbsp;de&nbsp;14</span></span><span class=\"ds-nx-h\">Parlamento debate a revisão da lei eleitoral antes das próximas autárquicas</span></span><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 10h11.5M11 5.5l4.5 4.5-4.5 4.5\"/></svg></a></div>",
+      "css": ".ds-dock{padding:10px 16px;background:var(--ground, #F1F2F4);border-top:1px solid var(--line, #E1E3E7);font-family:var(--font, \"Geist\", system-ui, sans-serif)}.ds-next{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px;padding:9px 16px 9px 18px;border-radius:14px;background:var(--act, #111214);color:var(--act-ink, #FFFFFF);text-decoration:none;transition:background-color 160ms var(--ease, cubic-bezier(.16,1,.3,1))}.ds-next:hover{background:var(--act-hover, #2B2D31)}.ds-next:focus-visible{outline:2px solid var(--focus, #111214);outline-offset:2px;}.ds-next svg{flex:none}.ds-nx{display:grid;gap:2px;min-width:0}.ds-nx-l{font:400 13px/1.2 var(--font, \"Geist\", system-ui, sans-serif);opacity:.8}.ds-sep{margin:0 .3em}.ds-num{font-family:var(--mono, \"Geist Mono\", ui-monospace, monospace);font-variant-numeric:tabular-nums;word-spacing:-.3em}.ds-nx-h{font:600 16px/1.3 var(--font, \"Geist\", system-ui, sans-serif);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Finishable Evening List",
+    "overview": "Each evening's broadcast becomes a short list that the reader can finish. The interface is a calm reading app. It uses large clear titles, inset grouped lists, plain labels in sentence case, and one obvious next action on each screen. The app has no images. Text, grey tones and space carry the full design.\n\nThe frame is fixed and quiet. A black bar is always at the top, in light mode and in dark mode. Below it, a light grey ground holds white groups. In dark mode, a near-black ground holds dark grey groups. Ink is the colour of action. Yellow is a signal. It marks the brand, the disputed facts and the reading position, and nothing more.\n\nThe colour mode follows the phone setting. A button in the bar cycles the mode: automatic, light, dark. The density is that of a premium phone app: 44px targets, 17px body text, and hairlines inside groups instead of boxes around each story.",
+    "keyCharacteristics": [
+      "Black 56px bar in both modes, with the wordmark \"Nikombela\" and \"Newz\" on a yellow block.",
+      "Geist for all words. Geist Mono only for numbers.",
+      "Inset grouped lists with inset hairlines and chevrons. No card for each story.",
+      "One solid ink action on each screen. Other actions are raised grey.",
+      "Yellow (`signal-yellow`) only for the mark, disputes, the reading line, selection, and focus where ink cannot show.",
+      "Flat surfaces. No shadows on content."
+    ],
+    "rules": [
+      {
+        "name": "The Signal Rule",
+        "body": "Yellow marks the brand, a disputed fact, the reading position, or one of the four story section titles. Do not use yellow for decoration, for links, or for a general emphasis.",
+        "section": "colors"
+      },
+      {
+        "name": "The Section Title Rule",
+        "body": "The four story sections (Porque importa, O que mudou, Pontos-chave, O que vem a seguir) have a 19px bold title. In dark mode the title text is yellow (label-ink #FFC800). In light mode the title text is ink and a yellow marker band sits behind its lower half (label-mark), because yellow text on white is not readable. Other headings stay in the text colour. Owner request, 2026-12-17.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Ink Rule",
+        "body": "Each screen has one solid ink action. When a second action is necessary, make it raised grey. When the away banner shows, its \"Ver o essencial\" is the ink action and \"Continuar onde parou\" becomes grey.",
+        "section": "colors"
+      },
+      {
+        "name": "The Black Bar Rule",
+        "body": "The top bar is black in both modes. Do not tint it and do not make it translucent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numbers-Only Mono Rule",
+        "body": "Use Geist Mono only for numbers: counts, positions, dates, minutes, and the count chips. Set them with tabular numbers. Do not set words, labels or bylines in mono. Do not set mono in upper case.",
+        "section": "typography"
+      },
+      {
+        "name": "The Kept-Together Rule",
+        "body": "A number with its unit is one unit. Join it with non-breaking spaces, and tighten the mono space with word-spacing -0.3em so \"27 Nov\" stays together. Separate meta items with a \"·\" dot with a 0.3em margin each side. Put a line-break opportunity (`<wbr>`) before the dot, never after it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Write all labels in sentence case. Do not use letter-spaced capitals.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tone-Not-Shadow Rule",
+        "body": "Show a layer with a change of tone or a 1px hairline. Do not add a box shadow, a blur, or a glass effect.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the top bar black (`bar-black`) and 56px high in both modes.",
+      "Do follow the phone colour mode by default, and let the bar button cycle automático, claro, escuro.",
+      "Do keep one solid ink action on each screen; make every other action raised grey.",
+      "Do use yellow (`signal-yellow`) only for the \"Newz\" mark, dispute badges, the \"Em disputa\" head, the reading line, selection, and focus on dark grounds.",
+      "Do set numbers in Geist Mono with tabular numbers, and words in Geist.",
+      "Do use only the sizes 13, 15, 16, 17, 19, 22, 28 and 34px, and only the weights 400, 600 and 700.",
+      "Do put stories in inset grouped lists with inset hairlines and chevrons.",
+      "Do mark read stories with \"Lida\" and dimmed text; keep them in place.",
+      "Do keep reference material in closed `<details>` rows.",
+      "Do keep the STV credit and link at the end of each story.",
+      "Do make every target 44px or more.",
+      "Do animate only with `transform` and colour, and turn transitions off for reduced motion."
+    ],
+    "donts": [
+      "Don't put a kicker or eyebrow label above a title.",
+      "Don't put a card inside a card, or give each story its own card.",
+      "Don't use a coloured side stripe on a list, a callout or a row.",
+      "Don't use gradient text.",
+      "Don't use shadows on content, hard offset shadows, or glass and blur effects.",
+      "Don't use mono as a costume: no mono words, no mono labels, no upper-case mono.",
+      "Don't use letter-spaced capitals for labels.",
+      "Don't use yellow for links, decoration or general emphasis.",
+      "Don't add images or illustrations; text carries the design."
+    ]
+  }
+}

@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 .auth/
+# A session export (npm run login -- --export) works like a password
+session*.json
+*.session.json
 
 # Private pipeline data: digests, transcripts, video work files and the database
 output/
